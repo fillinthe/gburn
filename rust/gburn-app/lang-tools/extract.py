@@ -24,7 +24,7 @@ for m in re.finditer(r'tr\(if [^{]*\{\s*' + S + r'\s*\} else \{\s*' + S + r'\s*\
     keys += [m.group(1), m.group(2)]
 m = re.search(r'const TOUR: \[\(&str, &str\); \d+\] = \[(.*?)\];', head, re.S)
 keys += [k.group(1) for k in re.finditer(S, m.group(1))]
-for const in ['ORIGINS', 'TRAVEL', 'START_FROM']:
+for const in ['ORIGINS', 'TRAVEL', 'START_FROM', 'LOOKS']:
     m = re.search(const + r': \[&str; \d+\] = \[(.*?)\];', head, re.S)
     keys += [k.group(1) for k in re.finditer(S, m.group(1))]
 m = re.search(r'pub const TOPICS: &\[guide::Topic\] = &\[(.*?)\n\];', head, re.S)

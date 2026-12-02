@@ -1182,3 +1182,9 @@ Add a variable	Variabele toevoegen
 Favourites	Favorieten
 Download a Copy (.gburn)…	Een kopie downloaden (.gburn)…
 Remove the layer	De laag verwijderen
+Appearance	Weergave
+Dark	Donker
+Light	Licht
+Match the system	Zoals het systeem
+Machine type	Machinetype
+Firmware	Firmware

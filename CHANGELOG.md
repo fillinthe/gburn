@@ -2,6 +2,11 @@
 
 Every GBurn release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gburn/releases).
 
+## 0.4.16
+
+- **A light look.** Settings › General › Appearance has Dark, Light and Match the system. The panels, bed and grid follow it; dark stays the default.
+- Machine type and Firmware (Machine Settings › Controller) are translated in every language.
+
 ## 0.4.15
 
 - **Machine type in Machine Settings › Controller.** The page now starts with a Machine type list (G-code laser, Ruida over USB or the network, fibre galvo, K40), so a Ruida or galvo owner can set the machine there. The list of G-code firmwares below it is now called Firmware. Thanks to the makerspace that asked for it.

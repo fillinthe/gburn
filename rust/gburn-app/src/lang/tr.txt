@@ -1182,3 +1182,9 @@ Add a variable	Değişken ekle
 Favourites	Favoriler
 Download a Copy (.gburn)…	Bir kopya indir (.gburn)…
 Remove the layer	Katmanı kaldır
+Appearance	Görünüm
+Dark	Koyu
+Light	Açık
+Match the system	Sistemle aynı
+Machine type	Makine türü
+Firmware	Yazılım

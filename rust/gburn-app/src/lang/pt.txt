@@ -1182,3 +1182,9 @@ Add a variable	Adicionar uma variável
 Favourites	Favoritos
 Download a Copy (.gburn)…	Baixar uma cópia (.gburn)…
 Remove the layer	Remover a camada
+Appearance	Aparência
+Dark	Escuro
+Light	Claro
+Match the system	Igual ao sistema
+Machine type	Tipo de máquina
+Firmware	Firmware

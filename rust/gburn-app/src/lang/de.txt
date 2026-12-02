@@ -1182,3 +1182,9 @@ Add a variable	Variable hinzufügen
 Favourites	Favoriten
 Download a Copy (.gburn)…	Kopie herunterladen (.gburn)…
 Remove the layer	Ebene entfernen
+Appearance	Darstellung
+Dark	Dunkel
+Light	Hell
+Match the system	Wie das System
+Machine type	Maschinentyp
+Firmware	Firmware

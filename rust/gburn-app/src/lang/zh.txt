@@ -1182,3 +1182,9 @@ Add a variable	添加变量
 Favourites	收藏
 Download a Copy (.gburn)…	下载副本 (.gburn)…
 Remove the layer	删除图层
+Appearance	外观
+Dark	深色
+Light	浅色
+Match the system	跟随电脑
+Machine type	机器类型
+Firmware	固件

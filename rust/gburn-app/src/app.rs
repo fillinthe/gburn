@@ -329,11 +329,11 @@ pub const K40_SIM: &str = "Simulated K40";
 pub const M1_NET: &str = "xTool M1 (network)";
 /// Buttons that move the machine: amber outline (app buttons stay grey)
 fn mover(t: &str) -> widgets::Button {
-    widgets::Button::new(t).tone(theme::ORANGE, false)
+    widgets::Button::new(t).tone(theme::orange(), false)
 }
 /// Buttons that fire the beam: solid amber (Stop is solid red)
 fn firer(t: &str) -> widgets::Button {
-    widgets::Button::new(t).tone(theme::ORANGE, true)
+    widgets::Button::new(t).tone(theme::orange(), true)
 }
 pub const WEB_USB: &str = "GRBL over USB (this browser)";
 
@@ -470,6 +470,8 @@ fn new_layer(k: usize, galvo: bool) -> gburn_core::Layer {
 
 /// `l` gets every cut setting of `from`, keeping what makes it this layer (name, colour, output, shown, sub-layers)
 const UI_SCALES: [u32; 5] = [90, 100, 115, 130, 150];
+/// Settings › Appearance (gcarve-ui's `theme::Look` order; the same three choices in every G app)
+const LOOKS: [&str; 3] = ["Dark", "Light", "Match the system"];
 
 fn take_settings(l: &mut gburn_core::Layer, from: &gburn_core::Layer) {
     let keep = (l.name.clone(), l.color, l.output, l.visible, std::mem::take(&mut l.subs), std::mem::take(&mut l.link));
@@ -1100,19 +1102,42 @@ fn col(c: [u8; 3]) -> Color32 {
     Color32::from_rgb(c[0], c[1], c[2])
 }
 
-/// a layer colour that reads on the dark canvas (pure black becomes light grey)
+/// a layer colour that reads on the canvas: pure black becomes light grey on the dark look, near-white dark grey on the light one
 fn canvas_col(c: [u8; 3]) -> Color32 {
-    if (c[0] as u32 + c[1] as u32 + c[2] as u32) < 90 {
+    let sum = c[0] as u32 + c[1] as u32 + c[2] as u32;
+    if theme::is_light() {
+        if sum > 680 { Color32::from_gray(70) } else { col(c) }
+    } else if sum < 90 {
         Color32::from_gray(210)
     } else {
         col(c)
     }
 }
 
+/// the drawing area's own greys (around the bed, the bed, its grid lines and its edge), for the look in use
+fn canvas_bg() -> Color32 {
+    if theme::is_light() { Color32::from_gray(0xd4) } else { theme::CANVAS_BG }
+}
+fn bed_fill() -> Color32 {
+    Color32::from_gray(if theme::is_light() { 0xf7 } else { 0x2e })
+}
+fn bed_grid(major: bool) -> Color32 {
+    Color32::from_gray(match (theme::is_light(), major) {
+        (true, true) => 0xd2,
+        (true, false) => 0xe6,
+        (false, true) => 0x44,
+        (false, false) => 0x37,
+    })
+}
+fn bed_edge() -> Color32 {
+    Color32::from_gray(if theme::is_light() { 0x8a } else { 0x66 })
+}
+
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         gcarve_ui::fonts::install(&cc.egui_ctx);
         gcarve_ui::icons::install(&cc.egui_ctx, ICONS);
+        theme::init(); // the saved look (Settings › Appearance; GCARVE_LOOK=light for screenshots)
         theme::apply(&cc.egui_ctx);
         // before the first frame: a double-click that launched us sends its file right after start-up
         #[cfg(target_os = "macos")]
@@ -4277,6 +4302,12 @@ impl App {
                 self.zoom_invert = !self.zoom_invert;
                 store::save("zoominvert", if self.zoom_invert { "1" } else { "0" });
             }
+            c if c.starts_with("look:") => {
+                // the shared choice (gcarve-ui theme: store `look` = dark | light | system, the same in every G app)
+                if let Some(l) = [theme::Look::Dark, theme::Look::Light, theme::Look::System].get(c[5..].parse::<usize>().unwrap_or(9)) {
+                    theme::set_look(ctx, *l);
+                }
+            }
             c if c.starts_with("uiscale:") => {
                 if let Some(n) = c[8..].parse::<u32>().ok().filter(|n| UI_SCALES.contains(n)) {
                     self.ui_scale = n;
@@ -6630,7 +6661,7 @@ impl App {
         let from = tr(START_FROM[(self.machine.start_from as usize).min(2)]);
         // no machine picked: say so in amber, with the device that will run it
         let machine = if self.machine_title().is_empty() {
-            RichText::new(format!("{} · {}", tr("No machine chosen"), tr(&short_port(&self.device)))).color(theme::WARNING)
+            RichText::new(format!("{} · {}", tr("No machine chosen"), tr(&short_port(&self.device)))).color(theme::warning())
         } else {
             RichText::new(self.machine_title()).font(widgets::bold(13.0))
         };
@@ -6639,16 +6670,16 @@ impl App {
         let mut choice = None;
         widgets::Dialog::new(tr("Review the job")).open(&mut open).width(420.0).show(ctx, |ui| {
             egui::Grid::new("review").num_columns(2).spacing([14.0, 4.0]).show(ui, |ui| {
-                ui.label(RichText::new(tr("Machine")).color(theme::TEXT_DIM));
+                ui.label(RichText::new(tr("Machine")).color(theme::text_dim()));
                 ui.label(machine);
                 ui.end_row();
-                ui.label(RichText::new(tr("Design")).color(theme::TEXT_DIM));
+                ui.label(RichText::new(tr("Design")).color(theme::text_dim()));
                 ui.label(format!("{}{}", self.name, size.map(|s| format!(" · {s}")).unwrap_or_default()));
                 ui.end_row();
-                ui.label(RichText::new(tr("Starts from")).color(theme::TEXT_DIM));
+                ui.label(RichText::new(tr("Starts from")).color(theme::text_dim()));
                 ui.label(from);
                 ui.end_row();
-                ui.label(RichText::new(tr("Time")).color(theme::TEXT_DIM));
+                ui.label(RichText::new(tr("Time")).color(theme::text_dim()));
                 ui.label(format!("{} (estimate)", fmt_time(total)));
                 ui.end_row();
             });
@@ -6658,13 +6689,13 @@ impl App {
                     let (r, _) = ui.allocate_exact_size(vec2(12.0, 12.0), egui::Sense::hover());
                     ui.painter().rect_filled(r, 2.0, *col);
                     ui.label(RichText::new(name).font(widgets::bold(12.0)));
-                    ui.label(RichText::new(what).color(theme::TEXT_DIM).size(11.5));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.label(RichText::new(fmt_time(*secs)).monospace().size(11.0).color(theme::TEXT_DIM)));
+                    ui.label(RichText::new(what).color(theme::text_dim()).size(11.5));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.label(RichText::new(fmt_time(*secs)).monospace().size(11.0).color(theme::text_dim())));
                 });
             }
             for p in &problems {
                 ui.add_space(4.0);
-                ui.label(RichText::new(format!("⚠ {p}")).color(theme::WARNING).size(12.0));
+                ui.label(RichText::new(format!("⚠ {p}")).color(theme::warning()).size(12.0));
             }
             ui.add_space(8.0);
             ui.horizontal(|ui| {
@@ -6737,7 +6768,7 @@ impl App {
                 ui.label(format!("Save the changes to “{}” first?", self.name));
             }
             if quit && self.job_running() {
-                ui.label(RichText::new(tr("A job is running: closing stops the laser.")).color(theme::WARNING));
+                ui.label(RichText::new(tr("A job is running: closing stops the laser.")).color(theme::warning()));
             }
             ui.add_space(8.0);
             choice = if dirty {
@@ -6907,6 +6938,9 @@ impl App {
             crate::i18n::set(&fresh.lang); // ponytail: not in tests, which share one process (the table is global)
         }
         self.lang = fresh.lang;
+        if !cfg!(test) {
+            theme::init(); // the imported look; the next frame's follow_system shows it
+        }
         (self.keymap, self.nudge_mm, self.import_join, self.layer_defaults, self.prefs) = (fresh.keymap, fresh.nudge_mm, fresh.import_join, fresh.layer_defaults, fresh.prefs);
         self.presets = fresh.presets;
         self.font_lists = fresh.font_lists;
@@ -7110,7 +7144,7 @@ impl App {
             let mut pick: Option<(String, bool)> = None;
             widgets::Dialog::new(tr("Designs in your account")).open(&mut open).width(420.0).show(ctx, |ui| {
                 if self.designs.is_empty() {
-                    ui.label(RichText::new(if self.cloud.busy > 0 { "Loading…" } else { "No designs saved yet: File › Save to Account." }).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(if self.cloud.busy > 0 { "Loading…" } else { "No designs saved yet: File › Save to Account." }).color(theme::text_dim()));
                 }
                 egui::ScrollArea::vertical().max_height(widgets::list_height(ui, 120.0)).show(ui, |ui| {
                     for p in &self.designs {
@@ -7328,7 +7362,7 @@ impl App {
         // kept over the canvas: a narrow window wraps the bar instead of running it under the side panel
         let room = (self.view.width() - 40.0).max(200.0);
         let bar = egui::Area::new(egui::Id::new("simbar")).order(egui::Order::Foreground).fixed_pos(at).pivot(egui::Align2::CENTER_BOTTOM).constrain_to(self.view).show(ctx, |ui| {
-            egui::Frame::new().fill(theme::PANEL).corner_radius(10).stroke(Stroke::new(1.0, theme::BORDER_STRONG)).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
+            egui::Frame::new().fill(theme::panel()).corner_radius(10).stroke(Stroke::new(1.0, theme::border_strong())).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
                 ui.set_max_width(room);
                 let dist = self.plan.as_ref().map(|p| (p.1.cut_mm, p.1.travel_mm)).unwrap_or_default();
                 ui.vertical(|ui| {
@@ -7344,7 +7378,7 @@ impl App {
                         }
                         ui.spacing_mut().slider_width = (self.view.width() * 0.32).clamp(120.0, 420.0);
                         ui.add(egui::Slider::new(&mut t, 0.0..=total.max(0.001)).show_value(false)).on_hover_text("Drag to any moment of the job");
-                        ui.label(RichText::new(format!("{} / {}", fmt_time(t), fmt_time(total))).monospace().size(11.0).color(theme::TEXT_DIM)).on_hover_text(format!(
+                        ui.label(RichText::new(format!("{} / {}", fmt_time(t), fmt_time(total))).monospace().size(11.0).color(theme::text_dim())).on_hover_text(format!(
                             "Burning {} · travelling {}",
                             self.fmt(dist.0),
                             self.fmt(dist.1)
@@ -7353,7 +7387,7 @@ impl App {
                     // two rows: the transport, then the speed and look options
                     ui.horizontal_wrapped(|ui| {
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(tr("Speed")).color(theme::TEXT_DIM));
+                            ui.label(RichText::new(tr("Speed")).color(theme::text_dim()));
                             let i = SIM_SPEEDS.iter().position(|v| *v >= self.sim_speed - 1e-9).unwrap_or(SIM_SPEEDS.len() - 1);
                             if ui.add_enabled(self.sim_speed > SIM_SPEEDS[0] + 1e-9, egui::Button::new(tr("−")).small()).on_hover_text("Slower").clicked() {
                                 self.sim_speed = SIM_SPEEDS[i.saturating_sub(1)].min(self.sim_speed / 2.0).max(SIM_SPEEDS[0]);
@@ -7421,7 +7455,7 @@ impl App {
                                 self.pending_cmd = Some("savepreview".into());
                                 ui.close();
                             }
-                            ui.label(RichText::new(format!("Burning {}\nTravelling {}", self.fmt(dist.0), self.fmt(dist.1))).color(theme::TEXT_DIM).size(11.0));
+                            ui.label(RichText::new(format!("Burning {}\nTravelling {}", self.fmt(dist.0), self.fmt(dist.1))).color(theme::text_dim()).size(11.0));
                         });
                     });
                 });
@@ -7448,8 +7482,8 @@ impl App {
             .map(|(i, l)| (canvas_col(l.color), format!("{} · {} · {}", l.name, mode_name(l.mode).split(" (").next().unwrap_or(""), fmt_time(plan.layer_seconds[i]))))
             .collect();
         egui::Area::new(egui::Id::new("simlegend")).fixed_pos(self.view.left_top() + vec2(28.0, 26.0)).show(ctx, |ui| {
-            egui::Frame::new().fill(theme::PANEL).corner_radius(8).stroke(Stroke::new(1.0, theme::BORDER)).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
-                for (c, t) in rows.iter().chain(std::iter::once(&(theme::DANGER, "Travel (beam off)".to_string()))) {
+            egui::Frame::new().fill(theme::panel()).corner_radius(8).stroke(Stroke::new(1.0, theme::border())).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
+                for (c, t) in rows.iter().chain(std::iter::once(&(theme::danger(), "Travel (beam off)".to_string()))) {
                     ui.horizontal(|ui| {
                         let (r, _) = ui.allocate_exact_size(vec2(18.0, 10.0), Sense::hover());
                         ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(2.5, *c));
@@ -7471,7 +7505,7 @@ impl App {
             _ => theme::ToolKind::Draw,
         })
         .0;
-        egui::Panel::top("tool-options").resizable(false).exact_size(36.0).frame(egui::Frame::new().fill(theme::PANEL).inner_margin(egui::Margin::symmetric(10, 0))).show(ui, |ui| {
+        egui::Panel::top("tool-options").resizable(false).exact_size(36.0).frame(egui::Frame::new().fill(theme::panel()).inner_margin(egui::Margin::symmetric(10, 0))).show(ui, |ui| {
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::hover());
@@ -7482,7 +7516,7 @@ impl App {
                     Tool::Rect => {
                         ui.label(tr("Corner radius"));
                         ui.add(widgets::field(&mut self.rect_radius).desired_width(60.0)).on_hover_text("New rectangles get round corners this big (0 = square)");
-                        ui.label(RichText::new(if self.doc.inches { "in" } else { "mm" }).color(theme::TEXT_DIM));
+                        ui.label(RichText::new(if self.doc.inches { "in" } else { "mm" }).color(theme::text_dim()));
                         ui.separator();
                     }
                     Tool::Polygon => {
@@ -7502,11 +7536,11 @@ impl App {
                             self.sync_size(ui, b);
                             let mut apply = false;
                             for (k, label) in ["X", "Y", "W", "H"].iter().enumerate() {
-                                ui.label(RichText::new(*label).color(theme::TEXT_DIM));
+                                ui.label(RichText::new(*label).color(theme::text_dim()));
                                 let r = ui.add_sized([64.0, 26.0], widgets::field(&mut self.size[k])).on_hover_text("Enter applies. Sums, units and your variables work: 1/2in, gap * 2");
                                 apply |= r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
                             }
-                            ui.label(RichText::new(if self.doc.inches { "in" } else { "mm" }).color(theme::TEXT_DIM));
+                            ui.label(RichText::new(if self.doc.inches { "in" } else { "mm" }).color(theme::text_dim()));
                             widgets::checkbox(ui, &mut self.size_lock, tr("Keep ratio"));
                             if apply {
                                 self.apply_size();
@@ -7518,7 +7552,7 @@ impl App {
                 }
                 // the how-to takes what room is left; on a narrow window it goes
                 if ui.available_width() > 160.0 {
-                    ui.add(egui::Label::new(RichText::new(tr(d.hint)).color(theme::TEXT_DIM)).truncate());
+                    ui.add(egui::Label::new(RichText::new(tr(d.hint)).color(theme::text_dim())).truncate());
                 }
             });
         });
@@ -8682,10 +8716,10 @@ impl App {
         }
         let resp = ui.allocate_rect(rect, Sense::click_and_drag());
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 0.0, theme::CANVAS_BG);
+        painter.rect_filled(rect, 0.0, canvas_bg());
         // bed and grid
         let bed = Rect::from_two_pos(self.to_screen(pt(0.0, 0.0)), self.to_screen(pt(self.doc.bed[0], self.doc.bed[1])));
-        painter.rect_filled(bed, 0.0, Color32::from_gray(0x2e));
+        painter.rect_filled(bed, 0.0, bed_fill());
         let mut step = if self.grid_mm > 0.0 {
             self.grid_mm
         } else if self.scale > 8.0 {
@@ -8707,24 +8741,24 @@ impl App {
         while x <= self.doc.bed[0] + 1e-9 {
             let sx = self.to_screen(pt(x, 0.0)).x;
             let major = (x / (step * 5.0)).fract().abs() < 1e-6;
-            painter.line_segment([pos2(sx, bed.top()), pos2(sx, bed.bottom())], Stroke::new(1.0, Color32::from_gray(if major { 0x44 } else { 0x37 })));
+            painter.line_segment([pos2(sx, bed.top()), pos2(sx, bed.bottom())], Stroke::new(1.0, bed_grid(major)));
             x += step;
         }
         while y <= self.doc.bed[1] + 1e-9 {
             let sy = self.to_screen(pt(0.0, y)).y;
             let major = (y / (step * 5.0)).fract().abs() < 1e-6;
-            painter.line_segment([pos2(bed.left(), sy), pos2(bed.right(), sy)], Stroke::new(1.0, Color32::from_gray(if major { 0x44 } else { 0x37 })));
+            painter.line_segment([pos2(bed.left(), sy), pos2(bed.right(), sy)], Stroke::new(1.0, bed_grid(major)));
             y += step;
         }
-        painter.rect_stroke(bed, 0.0, Stroke::new(1.0, Color32::from_gray(0x66)), egui::StrokeKind::Outside);
-        painter.text(bed.left_bottom() + vec2(4.0, -4.0), egui::Align2::LEFT_BOTTOM, "0,0", theme::font(11.0), theme::TEXT_DIM);
-        painter.text(bed.right_top() + vec2(-4.0, 4.0), egui::Align2::RIGHT_TOP, format!("{} × {}", self.fmt(self.doc.bed[0]), self.fmt(self.doc.bed[1])), theme::font(11.0), theme::TEXT_DIM);
+        painter.rect_stroke(bed, 0.0, Stroke::new(1.0, bed_edge()), egui::StrokeKind::Outside);
+        painter.text(bed.left_bottom() + vec2(4.0, -4.0), egui::Align2::LEFT_BOTTOM, "0,0", theme::font(11.0), theme::text_dim());
+        painter.text(bed.right_top() + vec2(-4.0, 4.0), egui::Align2::RIGHT_TOP, format!("{} × {}", self.fmt(self.doc.bed[0]), self.fmt(self.doc.bed[1])), theme::font(11.0), theme::text_dim());
 
         // rulers along the top and left edges (mm or inches), ticks every grid step, labels every fifth
         {
             let rh = 18.0;
-            painter.rect_filled(Rect::from_min_max(rect.min, pos2(rect.max.x, rect.min.y + rh)), 0.0, theme::BG);
-            painter.rect_filled(Rect::from_min_max(rect.min, pos2(rect.min.x + rh, rect.max.y)), 0.0, theme::BG);
+            painter.rect_filled(Rect::from_min_max(rect.min, pos2(rect.max.x, rect.min.y + rh)), 0.0, theme::bg());
+            painter.rect_filled(Rect::from_min_max(rect.min, pos2(rect.min.x + rh, rect.max.y)), 0.0, theme::bg());
             let unit = if self.doc.inches { MM_PER_IN } else { 1.0 };
             let px_per_unit = self.scale as f64 * unit;
             let step_u = [0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 25.0, 50.0, 100.0, 250.0, 500.0].into_iter().find(|s| s * px_per_unit >= 9.0).unwrap_or(1000.0);
@@ -8735,9 +8769,9 @@ impl App {
                 let v = k as f64 * step_u;
                 let sx = self.to_screen(pt(v * unit, 0.0)).x;
                 let major = k % 5 == 0;
-                painter.line_segment([pos2(sx, rect.min.y + rh), pos2(sx, rect.min.y + if major { 6.0 } else { 12.0 })], Stroke::new(1.0, theme::TEXT_DIM));
+                painter.line_segment([pos2(sx, rect.min.y + rh), pos2(sx, rect.min.y + if major { 6.0 } else { 12.0 })], Stroke::new(1.0, theme::text_dim()));
                 if major {
-                    painter.text(pos2(sx + 3.0, rect.min.y + 1.0), egui::Align2::LEFT_TOP, trim(v, 2), theme::font(10.0), theme::TEXT_DIM);
+                    painter.text(pos2(sx + 3.0, rect.min.y + 1.0), egui::Align2::LEFT_TOP, trim(v, 2), theme::font(10.0), theme::text_dim());
                 }
                 k += 1;
             }
@@ -8748,26 +8782,26 @@ impl App {
                 let v = k as f64 * step_u;
                 let sy = self.to_screen(pt(0.0, v * unit)).y;
                 let major = k % 5 == 0;
-                painter.line_segment([pos2(rect.min.x + rh, sy), pos2(rect.min.x + if major { 6.0 } else { 12.0 }, sy)], Stroke::new(1.0, theme::TEXT_DIM));
+                painter.line_segment([pos2(rect.min.x + rh, sy), pos2(rect.min.x + if major { 6.0 } else { 12.0 }, sy)], Stroke::new(1.0, theme::text_dim()));
                 if major {
-                    painter.text(pos2(rect.min.x + 2.0, sy - 2.0), egui::Align2::LEFT_BOTTOM, trim(v, 2), theme::font(9.0), theme::TEXT_DIM);
+                    painter.text(pos2(rect.min.x + 2.0, sy - 2.0), egui::Align2::LEFT_BOTTOM, trim(v, 2), theme::font(9.0), theme::text_dim());
                 }
                 k += 1;
             }
-            painter.rect_filled(Rect::from_min_size(rect.min, vec2(rh, rh)), 0.0, theme::BG);
-            painter.text(rect.min + vec2(3.0, 3.0), egui::Align2::LEFT_TOP, if self.doc.inches { "in" } else { "mm" }, theme::font(9.0), theme::TEXT_DIM);
+            painter.rect_filled(Rect::from_min_size(rect.min, vec2(rh, rh)), 0.0, theme::bg());
+            painter.text(rect.min + vec2(3.0, 3.0), egui::Align2::LEFT_TOP, if self.doc.inches { "in" } else { "mm" }, theme::font(9.0), theme::text_dim());
         }
         // everything from here (the design, the preview, the tools) stays inside the rulers
         let painter = painter.with_clip_rect(Rect::from_min_max(rect.min + vec2(18.0, 18.0), rect.max));
         // an empty design says how to begin
         if self.doc.shapes.is_empty() && !self.preview {
             let c = rect.center();
-            painter.text(c - vec2(0.0, 14.0), egui::Align2::CENTER_CENTER, tr("Drop a file here"), theme::font(18.0), theme::TEXT_DIM);
-            painter.text(c + vec2(0.0, 12.0), egui::Align2::CENTER_CENTER, tr("or draw a shape, press T for text, or open File › Templates…"), theme::font(12.0), theme::TEXT_DISABLED);
+            painter.text(c - vec2(0.0, 14.0), egui::Align2::CENTER_CENTER, tr("Drop a file here"), theme::font(18.0), theme::text_dim());
+            painter.text(c + vec2(0.0, 12.0), egui::Align2::CENTER_CENTER, tr("or draw a shape, press T for text, or open File › Templates…"), theme::font(12.0), theme::text_disabled());
         }
         for (i, &(vertical, at)) in self.guides.iter().enumerate() {
             let held = matches!(self.stage, Stage::Guide { idx } if idx == i);
-            let c = if held { theme::ORANGE } else { Color32::from_rgb(0x20, 0xd0, 0xf0) };
+            let c = if held { theme::orange() } else { Color32::from_rgb(0x20, 0xd0, 0xf0) };
             let line = if vertical {
                 let x = self.to_screen(pt(at, 0.0)).x;
                 [pos2(x, rect.min.y), pos2(x, rect.max.y)]
@@ -9021,7 +9055,7 @@ impl App {
                 let l = &self.doc.layers[sh.layer];
                 if l.visible && l.mode == Mode::Line && sh.contour.closed && !sh.tabs.is_empty() {
                     for t in &sh.tabs {
-                        painter.circle_filled(self.to_screen(pt(t[0], t[1])), 3.5, theme::WARNING);
+                        painter.circle_filled(self.to_screen(pt(t[0], t[1])), 3.5, theme::warning());
                     }
                 } else if l.visible && l.mode == Mode::Line && l.tabs > 0 && sh.contour.closed {
                     let mut p = flatten(&sh.contour, gburn_core::plan::TOL);
@@ -9032,7 +9066,7 @@ impl App {
                     for i in 0..pieces.len() {
                         let (Some(a), Some(b)) = (pieces[i].last(), pieces[(i + 1) % pieces.len()].first()) else { continue };
                         if a != b {
-                            painter.circle_filled(self.to_screen(pt((a.x + b.x) / 2.0, (a.y + b.y) / 2.0)), 3.0, theme::WARNING);
+                            painter.circle_filled(self.to_screen(pt((a.x + b.x) / 2.0, (a.y + b.y) / 2.0)), 3.0, theme::warning());
                         }
                     }
                 }
@@ -9259,13 +9293,13 @@ impl App {
                     drawn.push(p);
                     let g = painter.layout_no_wrap(n.to_string(), egui::FontId::proportional(10.0), Color32::WHITE);
                     let r = Rect::from_center_size(p + vec2(0.0, -9.0), g.size() + vec2(6.0, 2.0));
-                    painter.rect_filled(r, 3.0, theme::ACCENT.gamma_multiply(0.85));
+                    painter.rect_filled(r, 3.0, theme::accent().gamma_multiply(0.85));
                     painter.galley(r.min + vec2(3.0, 1.0), g, Color32::WHITE);
                 }
                 if let Some(h) = head {
                     let hp = self.to_screen(h.pos);
-                    painter.circle_filled(hp, 5.0, if h.on { theme::ORANGE } else { theme::TEXT_DIM });
-                    painter.circle_stroke(hp, 9.0, Stroke::new(1.0, if h.on { theme::ORANGE } else { theme::TEXT_DIM }));
+                    painter.circle_filled(hp, 5.0, if h.on { theme::orange() } else { theme::text_dim() });
+                    painter.circle_stroke(hp, 9.0, Stroke::new(1.0, if h.on { theme::orange() } else { theme::text_dim() }));
                 }
             }
         }
@@ -9275,15 +9309,15 @@ impl App {
             let (x, y) = self.laser.pos_mm();
             self.last_head = Some(pt(x, y));
             let p = self.to_screen(pt(x, y));
-            painter.circle_stroke(p, 7.0, Stroke::new(2.0, if self.laser.job_state() == Job::Running { theme::DANGER } else { theme::MODE_SIMULATE }));
-            painter.line_segment([p + vec2(-11.0, 0.0), p + vec2(11.0, 0.0)], Stroke::new(1.0, theme::TEXT_DIM));
-            painter.line_segment([p + vec2(0.0, -11.0), p + vec2(0.0, 11.0)], Stroke::new(1.0, theme::TEXT_DIM));
+            painter.circle_stroke(p, 7.0, Stroke::new(2.0, if self.laser.job_state() == Job::Running { theme::danger() } else { theme::mode_simulate() }));
+            painter.line_segment([p + vec2(-11.0, 0.0), p + vec2(11.0, 0.0)], Stroke::new(1.0, theme::text_dim()));
+            painter.line_segment([p + vec2(0.0, -11.0), p + vec2(0.0, 11.0)], Stroke::new(1.0, theme::text_dim()));
         }
 
         // Show Last Position: the head's last known spot after the laser went away
         if let Some(h) = self.last_head.filter(|_| self.prefs.last_pos && !self.laser.connected()) {
             let p = self.to_screen(h);
-            let c = theme::TEXT_DIM;
+            let c = theme::text_dim();
             painter.circle_stroke(p, 7.0, Stroke::new(1.5, c));
             painter.line_segment([p + vec2(-11.0, 0.0), p + vec2(11.0, 0.0)], Stroke::new(1.0, c));
             painter.line_segment([p + vec2(0.0, -11.0), p + vec2(0.0, 11.0)], Stroke::new(1.0, c));
@@ -9292,7 +9326,7 @@ impl App {
         // where the job starts when it starts from the head / the user origin: the job origin point of the design
         if self.machine.start_from >= 1 && !self.doc.shapes.is_empty() {
             let p = self.to_screen(self.origin_point());
-            let c = theme::ORANGE;
+            let c = theme::orange();
             painter.circle_stroke(p, 6.0, Stroke::new(1.5, c));
             painter.line_segment([p + vec2(-10.0, 0.0), p + vec2(10.0, 0.0)], Stroke::new(1.0, c));
             painter.line_segment([p + vec2(0.0, -10.0), p + vec2(0.0, 10.0)], Stroke::new(1.0, c));
@@ -9304,54 +9338,54 @@ impl App {
         if !self.preview {
             for sh in self.doc.shapes.iter().filter(|s| s.start.is_some() && self.doc.layers[s.layer].visible) {
                 let p = self.to_screen(pt(sh.start.unwrap()[0], sh.start.unwrap()[1]));
-                painter.circle(p, 4.5, theme::MODE_SIMULATE, Stroke::new(1.5, Color32::BLACK));
+                painter.circle(p, 4.5, theme::mode_simulate(), Stroke::new(1.5, Color32::BLACK));
             }
         }
         // the user origin
         if let Some(u) = self.user_origin {
             let p = self.to_screen(u);
-            painter.line_segment([p + vec2(-6.0, -6.0), p + vec2(6.0, 6.0)], Stroke::new(1.5, theme::WARNING));
-            painter.line_segment([p + vec2(-6.0, 6.0), p + vec2(6.0, -6.0)], Stroke::new(1.5, theme::WARNING));
-            painter.text(p + vec2(8.0, -8.0), egui::Align2::LEFT_BOTTOM, "user origin", theme::font(10.0), theme::WARNING);
+            painter.line_segment([p + vec2(-6.0, -6.0), p + vec2(6.0, 6.0)], Stroke::new(1.5, theme::warning()));
+            painter.line_segment([p + vec2(-6.0, 6.0), p + vec2(6.0, -6.0)], Stroke::new(1.5, theme::warning()));
+            painter.text(p + vec2(8.0, -8.0), egui::Align2::LEFT_BOTTOM, "user origin", theme::font(10.0), theme::warning());
         }
         // what the snap caught
         if let Some((q, kind)) = snapped.filter(|_| ui.ctx().pointer_hover_pos().is_some_and(|h| rect.contains(h))) {
             let c = self.to_screen(q);
-            painter.rect_stroke(Rect::from_center_size(c, vec2(9.0, 9.0)), 0.0, Stroke::new(1.5, theme::ORANGE), egui::StrokeKind::Middle);
-            painter.text(c + vec2(8.0, -8.0), egui::Align2::LEFT_BOTTOM, kind, theme::font(10.0), theme::ORANGE);
+            painter.rect_stroke(Rect::from_center_size(c, vec2(9.0, 9.0)), 0.0, Stroke::new(1.5, theme::orange()), egui::StrokeKind::Middle);
+            painter.text(c + vec2(8.0, -8.0), egui::Align2::LEFT_BOTTOM, kind, theme::font(10.0), theme::orange());
         }
         // selection box + handles
         if let Some(hs) = self.handles() {
             let r = Rect::from_two_pos(hs[0], hs[2]);
-            painter.rect_stroke(r.expand(2.0), 0.0, Stroke::new(1.0, theme::ACCENT), egui::StrokeKind::Outside);
+            painter.rect_stroke(r.expand(2.0), 0.0, Stroke::new(1.0, theme::accent()), egui::StrokeKind::Outside);
             for h in hs {
-                painter.rect_filled(Rect::from_center_size(h, vec2(8.0, 8.0)), 1.0, theme::ACCENT);
+                painter.rect_filled(Rect::from_center_size(h, vec2(8.0, 8.0)), 1.0, theme::accent());
             }
             if self.tool == Tool::Select {
                 if let Some(rh) = self.rotate_handle() {
                     let edge = if rh.y < r.top() { (r.top() - 2.0, 5.0) } else { (r.bottom() + 2.0, -5.0) };
-                    painter.line_segment([pos2(rh.x, edge.0), rh + vec2(0.0, edge.1)], Stroke::new(1.0, theme::ACCENT));
-                    painter.circle_stroke(rh, 5.0, Stroke::new(1.5, theme::ACCENT));
+                    painter.line_segment([pos2(rh.x, edge.0), rh + vec2(0.0, edge.1)], Stroke::new(1.0, theme::accent()));
+                    painter.circle_stroke(rh, 5.0, Stroke::new(1.5, theme::accent()));
                 }
             }
         }
         // Settings: a cross at the bed's centre; a crosshair through the pointer
         if self.prefs.centre_cross {
             let c = self.to_screen(pt(self.doc.bed[0] / 2.0, self.doc.bed[1] / 2.0));
-            let st = Stroke::new(1.0, theme::TEXT_DIM.gamma_multiply(0.6));
+            let st = Stroke::new(1.0, theme::text_dim().gamma_multiply(0.6));
             painter.line_segment([c - vec2(14.0, 0.0), c + vec2(14.0, 0.0)], st);
             painter.line_segment([c - vec2(0.0, 14.0), c + vec2(0.0, 14.0)], st);
         }
         if let (true, Some(c)) = (self.prefs.crosshair, self.cursor_mm) {
             let c = self.to_screen(c);
-            let st = Stroke::new(1.0, theme::ACCENT.gamma_multiply(0.35));
+            let st = Stroke::new(1.0, theme::accent().gamma_multiply(0.35));
             painter.line_segment([pos2(rect.left(), c.y), pos2(rect.right(), c.y)], st);
             painter.line_segment([pos2(c.x, rect.top()), pos2(c.x, rect.bottom())], st);
         }
         // alignment guides while moving
         for &(vertical, at, a, b) in &self.align_lines {
             let (p, q) = if vertical { (pt(at, a), pt(at, b)) } else { (pt(a, at), pt(b, at)) };
-            painter.add(egui::Shape::dashed_line(&[self.to_screen(p), self.to_screen(q)], Stroke::new(1.0, theme::MODE_SIMULATE), 5.0, 3.0));
+            painter.add(egui::Shape::dashed_line(&[self.to_screen(p), self.to_screen(q)], Stroke::new(1.0, theme::mode_simulate()), 5.0, 3.0));
         }
         // Flash Layer Shapes: the current layer's outlines blink white a few times
         if let Some((layer, until)) = self.flash {
@@ -9366,7 +9400,7 @@ impl App {
                         if sh.contour.closed && !pts.is_empty() {
                             pts.push(pts[0]);
                         }
-                        painter.add(egui::Shape::line(pts, Stroke::new(3.0, Color32::WHITE)));
+                        painter.add(egui::Shape::line(pts, Stroke::new(3.0, theme::text())));
                     }
                 }
                 painter.ctx().request_repaint();
@@ -9377,7 +9411,7 @@ impl App {
             for (k, u) in done.iter().enumerate() {
                 let b = self.doc.bounds_of(u);
                 let c = self.to_screen(pt((b.x0 + b.x1) / 2.0, (b.y0 + b.y1) / 2.0));
-                painter.circle_filled(c, 10.0, theme::ORANGE);
+                painter.circle_filled(c, 10.0, theme::orange());
                 painter.text(c, egui::Align2::CENTER_CENTER, (k + 1).to_string(), egui::FontId::proportional(12.0), Color32::BLACK);
             }
         }
@@ -9386,13 +9420,13 @@ impl App {
             let cur = self.cursor_mm;
             for (c, r) in &self.tangent {
                 let near = cur.is_some_and(|w| (geom::dist(w, *c) - r).abs() * (self.scale as f64) < 8.0);
-                painter.circle_stroke(self.to_screen(*c), (*r * self.scale as f64) as f32, Stroke::new(if near { 2.5 } else { 1.0 }, theme::DANGER.gamma_multiply(if near { 1.0 } else { 0.5 })));
+                painter.circle_stroke(self.to_screen(*c), (*r * self.scale as f64) as f32, Stroke::new(if near { 2.5 } else { 1.0 }, theme::danger().gamma_multiply(if near { 1.0 } else { 0.5 })));
             }
         }
         // Warp / Deform handles and the grid between them
         if let Some((hs, _)) = &self.warp_edit {
             let sp: Vec<Pos2> = hs.iter().map(|h| self.to_screen(*h)).collect();
-            let line = Stroke::new(1.0, theme::ORANGE.gamma_multiply(0.7));
+            let line = Stroke::new(1.0, theme::orange().gamma_multiply(0.7));
             if sp.len() == 4 {
                 for k in 0..4 {
                     painter.line_segment([sp[k], sp[(k + 1) % 4]], line);
@@ -9406,7 +9440,7 @@ impl App {
                 }
             }
             for p in &sp {
-                painter.rect(Rect::from_center_size(*p, vec2(8.0, 8.0)), 1.0, theme::CANVAS_BG, Stroke::new(1.5, theme::ORANGE), egui::StrokeKind::Inside);
+                painter.rect(Rect::from_center_size(*p, vec2(8.0, 8.0)), 1.0, canvas_bg(), Stroke::new(1.5, theme::orange()), egui::StrokeKind::Inside);
             }
         }
         // the nodes of the selected shapes (Nodes tool)
@@ -9419,14 +9453,14 @@ impl App {
                         let on = nid == Some(*id) && nset.contains(&i);
                         if n.has_in || n.has_out {
                             if n.has_in {
-                                painter.line_segment([p, self.to_screen(n.inh)], Stroke::new(1.0, theme::TEXT_DIM));
+                                painter.line_segment([p, self.to_screen(n.inh)], Stroke::new(1.0, theme::text_dim()));
                             }
                             if n.has_out {
-                                painter.line_segment([p, self.to_screen(n.out)], Stroke::new(1.0, theme::TEXT_DIM));
+                                painter.line_segment([p, self.to_screen(n.out)], Stroke::new(1.0, theme::text_dim()));
                             }
-                            painter.circle(p, 4.0, if on { theme::ORANGE } else { theme::CANVAS_BG }, Stroke::new(1.5, theme::ORANGE));
+                            painter.circle(p, 4.0, if on { theme::orange() } else { canvas_bg() }, Stroke::new(1.5, theme::orange()));
                         } else {
-                            painter.rect(Rect::from_center_size(p, vec2(7.0, 7.0)), 1.0, if on { theme::ORANGE } else { theme::CANVAS_BG }, Stroke::new(1.5, theme::ORANGE), egui::StrokeKind::Inside);
+                            painter.rect(Rect::from_center_size(p, vec2(7.0, 7.0)), 1.0, if on { theme::orange() } else { canvas_bg() }, Stroke::new(1.5, theme::orange()), egui::StrokeKind::Inside);
                         }
                     }
                 }
@@ -9441,21 +9475,21 @@ impl App {
                 if self.tool == Tool::Polygon {
                     if let Some(pc) = self.drag_polygon(*from, self.snap(self.to_world(c), false), shift) {
                         let pts: Vec<Pos2> = flatten(&pc, tol).iter().map(|p| self.to_screen(*p)).collect();
-                        painter.add(egui::Shape::closed_line(pts, Stroke::new(1.0, theme::TOOL_DRAW)));
+                        painter.add(egui::Shape::closed_line(pts, Stroke::new(1.0, theme::tool_draw())));
                     }
                 } else if self.tool == Tool::Rect {
-                    painter.rect_stroke(r, 0.0, Stroke::new(1.0, theme::TOOL_DRAW), egui::StrokeKind::Middle);
+                    painter.rect_stroke(r, 0.0, Stroke::new(1.0, theme::tool_draw()), egui::StrokeKind::Middle);
                 } else {
                     let c = geom::make_ellipse((a.x + to.x) / 2.0, (a.y + to.y) / 2.0, (to.x - a.x).abs() / 2.0, (to.y - a.y).abs() / 2.0);
                     let pts: Vec<Pos2> = flatten(&c, tol).iter().map(|p| self.to_screen(*p)).collect();
-                    painter.add(egui::Shape::closed_line(pts, Stroke::new(1.0, theme::TOOL_DRAW)));
+                    painter.add(egui::Shape::closed_line(pts, Stroke::new(1.0, theme::tool_draw())));
                 }
                 painter.text(
                     r.right_bottom() + vec2(8.0, 8.0),
                     egui::Align2::LEFT_TOP,
                     format!("{} × {}", self.fmt((to.x - from.x).abs()), self.fmt((to.y - from.y).abs())),
                     theme::font(12.0),
-                    theme::TEXT,
+                    theme::text(),
                 );
             }
             (Stage::Line { pts, handles, dragging }, c) => {
@@ -9468,8 +9502,8 @@ impl App {
                 }
                 let tol = (0.5 / self.scale as f64).max(0.005);
                 let sp: Vec<Pos2> = flatten(&line_contour(&pp, &hh, false), tol).iter().map(|p| self.to_screen(*p)).collect();
-                painter.add(egui::Shape::line(sp, Stroke::new(1.0, theme::TOOL_DRAW)));
-                painter.circle_stroke(self.to_screen(pts[0]), 5.0, Stroke::new(1.0, theme::TOOL_DRAW));
+                painter.add(egui::Shape::line(sp, Stroke::new(1.0, theme::tool_draw())));
+                painter.circle_stroke(self.to_screen(pts[0]), 5.0, Stroke::new(1.0, theme::tool_draw()));
                 // the segment being drawn: its length and angle by the cursor
                 if let (Some(c), false, Some(&last)) = (c, *dragging, pts.last()) {
                     let b = self.line_point(self.to_world(c), shift);
@@ -9478,39 +9512,39 @@ impl App {
                         egui::Align2::LEFT_TOP,
                         format!("{}  {:.1}°", self.fmt(geom::dist(last, b)), (b.y - last.y).atan2(b.x - last.x).to_degrees()),
                         theme::font(12.0),
-                        theme::TEXT,
+                        theme::text(),
                     );
                 }
                 // handles of the smooth points
                 for (p, h) in pts.iter().zip(handles.iter()) {
                     if let Some(h) = h {
                         let (a, b) = (self.to_screen(pt(p.x - h.x, p.y - h.y)), self.to_screen(pt(p.x + h.x, p.y + h.y)));
-                        painter.line_segment([a, b], Stroke::new(1.0, theme::TOOL_DRAW.gamma_multiply(0.6)));
-                        painter.circle_filled(a, 3.0, theme::TOOL_DRAW);
-                        painter.circle_filled(b, 3.0, theme::TOOL_DRAW);
+                        painter.line_segment([a, b], Stroke::new(1.0, theme::tool_draw().gamma_multiply(0.6)));
+                        painter.circle_filled(a, 3.0, theme::tool_draw());
+                        painter.circle_filled(b, 3.0, theme::tool_draw());
                     }
                 }
             }
             (Stage::Measure { a }, Some(c)) => {
                 let b = self.snap(self.to_world(c), shift);
                 let (sa, sb) = (self.to_screen(*a), self.to_screen(b));
-                painter.line_segment([sa, sb], Stroke::new(1.0, theme::TOOL_MEASURE));
-                painter.circle_stroke(sa, 4.0, Stroke::new(1.0, theme::TOOL_MEASURE));
+                painter.line_segment([sa, sb], Stroke::new(1.0, theme::tool_measure()));
+                painter.circle_stroke(sa, 4.0, Stroke::new(1.0, theme::tool_measure()));
                 painter.text(
                     sb + vec2(10.0, -10.0),
                     egui::Align2::LEFT_BOTTOM,
                     format!("{}  Δx {}  Δy {}", self.fmt(geom::dist(*a, b)), self.fmt(b.x - a.x), self.fmt(b.y - a.y)),
                     theme::font(12.0),
-                    theme::TOOL_MEASURE,
+                    theme::tool_measure(),
                 );
             }
             (Stage::TwoPoint { pivot: Some(p), .. }, c) => {
                 let sp = self.to_screen(*p);
-                painter.circle_stroke(sp, 6.0, Stroke::new(1.5, theme::ORANGE));
-                painter.line_segment([sp - vec2(9.0, 0.0), sp + vec2(9.0, 0.0)], Stroke::new(1.0, theme::ORANGE));
-                painter.line_segment([sp - vec2(0.0, 9.0), sp + vec2(0.0, 9.0)], Stroke::new(1.0, theme::ORANGE));
+                painter.circle_stroke(sp, 6.0, Stroke::new(1.5, theme::orange()));
+                painter.line_segment([sp - vec2(9.0, 0.0), sp + vec2(9.0, 0.0)], Stroke::new(1.0, theme::orange()));
+                painter.line_segment([sp - vec2(0.0, 9.0), sp + vec2(0.0, 9.0)], Stroke::new(1.0, theme::orange()));
                 if let Some(c) = c {
-                    painter.line_segment([sp, c], Stroke::new(1.0, theme::ORANGE.gamma_multiply(0.6)));
+                    painter.line_segment([sp, c], Stroke::new(1.0, theme::orange().gamma_multiply(0.6)));
                 }
             }
             (Stage::SelBox { from }, Some(c)) => {
@@ -9518,10 +9552,10 @@ impl App {
                 let r = Rect::from_two_pos(a, c);
                 if c.x < a.x {
                     // touching: green and dashed
-                    painter.rect_filled(r, 0.0, theme::MODE_SIMULATE.gamma_multiply(0.12));
-                    painter.add(egui::Shape::dashed_line(&[r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()], Stroke::new(1.0, theme::MODE_SIMULATE), 4.0, 3.0));
+                    painter.rect_filled(r, 0.0, theme::mode_simulate().gamma_multiply(0.12));
+                    painter.add(egui::Shape::dashed_line(&[r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()], Stroke::new(1.0, theme::mode_simulate()), 4.0, 3.0));
                 } else {
-                    painter.rect(r, 0.0, theme::ACCENT.gamma_multiply(0.15), Stroke::new(1.0, theme::ACCENT), egui::StrokeKind::Middle);
+                    painter.rect(r, 0.0, theme::accent().gamma_multiply(0.15), Stroke::new(1.0, theme::accent()), egui::StrokeKind::Middle);
                 }
             }
             _ => {}
@@ -9906,19 +9940,19 @@ impl App {
     fn mode_bar(&mut self, ui: &mut egui::Ui) {
         let mut cmd: Option<String> = None;
         let (can_undo, can_redo) = (!self.undo.is_empty(), !self.redo.is_empty());
-        egui::Panel::top("modebar").frame(egui::Frame::new().fill(theme::BG).inner_margin(egui::Margin { left: 8, right: 8, top: 1, bottom: 2 })).show(ui, |ui| {
+        egui::Panel::top("modebar").frame(egui::Frame::new().fill(theme::bg()).inner_margin(egui::Margin { left: 8, right: 8, top: 1, bottom: 2 })).show(ui, |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             ui.horizontal(|ui| {
                 ui.set_height(28.0);
                 let phone = ui.ctx().content_rect().width() < 600.0;
                 if !phone {
-                    ui.label(RichText::new(tr("GBurn")).family(widgets::bold_family()).size(14.0).color(Color32::WHITE));
+                    ui.label(RichText::new(tr("GBurn")).family(widgets::bold_family()).size(14.0).color(theme::text()));
                     ui.add_space(4.0);
                     let dirty = self.gen != self.saved_gen;
-                    ui.add(egui::Label::new(RichText::new(format!("{}{}", self.name, if dirty { " •" } else { "" })).color(theme::TEXT.gamma_multiply(0.6))).truncate());
+                    ui.add(egui::Label::new(RichText::new(format!("{}{}", self.name, if dirty { " •" } else { "" })).color(theme::text().gamma_multiply(0.6))).truncate());
                     let lt = self.machine_title();
                     if !lt.is_empty() {
-                        ui.label(RichText::new(format!("· {lt}")).color(theme::ORANGE));
+                        ui.label(RichText::new(format!("· {lt}")).color(theme::orange()));
                     }
                     ui.add_space(6.0);
                     theme::vsep(ui, 22.0);
@@ -9987,17 +10021,17 @@ impl App {
                     }
                     // Design / Preview, centred on the window when it fits
                     let modes = [
-                        (false, "pen", tr("Design"), theme::MODE_DESIGN, tr("Draw and set up the cuts")),
-                        (true, "preview", tr("Preview"), theme::MODE_SIMULATE, tr("See the job and simulate it (P)")),
+                        (false, "pen", tr("Design"), theme::mode_design(), tr("Draw and set up the cuts")),
+                        (true, "preview", tr("Preview"), theme::mode_simulate(), tr("See the job and simulate it (P)")),
                     ];
                     let avail = ui.available_rect_before_wrap();
-                    let text_w = |s: &str| ui.painter().layout_no_wrap(s.to_owned(), theme::font(12.0), theme::TEXT).size().x;
+                    let text_w = |s: &str| ui.painter().layout_no_wrap(s.to_owned(), theme::font(12.0), theme::text()).size().x;
                     let pill_w = 6.0 + modes.iter().map(|(_, _, t, _, _)| 16.0 + 12.0 + if phone { 0.0 } else { 2.0 + text_w(t) }).sum::<f32>() + 4.0;
                     let mid = ui.ctx().content_rect().center().x;
                     let x = if mid - pill_w / 2.0 > avail.left() + 8.0 && mid + pill_w / 2.0 < avail.right() - 8.0 { mid } else { avail.center().x };
                     let pill = Rect::from_center_size(egui::pos2(x, avail.center().y), vec2(pill_w, 32.0));
                     self.tour_rects[3] = pill;
-                    ui.painter().rect(pill, 8.0, theme::FIELD, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
+                    ui.painter().rect(pill, 8.0, theme::field(), Stroke::new(1.0, theme::border()), egui::StrokeKind::Inside);
                     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(pill.shrink2(vec2(3.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
                     child.spacing_mut().item_spacing.x = 2.0;
                     for (pv, icon, label, tint, tip) in modes {
@@ -10025,7 +10059,7 @@ impl App {
         let w = if phone { 40.0 } else { 73.0 };
         // twelve labelled tools are ~690 px: on a short window the labels go (the hover still names each) so Fit and Test grid aren't hidden below the fold
         let compact = phone || ui.ctx().content_rect().height() < 800.0;
-        egui::Panel::left("tools").resizable(false).exact_size(w + 6.0).frame(egui::Frame::new().fill(theme::PANEL).inner_margin(egui::Margin::symmetric(3, 4))).show(ui, |ui| {
+        egui::Panel::left("tools").resizable(false).exact_size(w + 6.0).frame(egui::Frame::new().fill(theme::panel()).inner_margin(egui::Margin::symmetric(3, 4))).show(ui, |ui| {
             self.tour_rects[0] = ui.max_rect();
             let item = |ui: &mut egui::Ui, cmd: &mut Option<String>, id: &str, icon: &str, name: &str, tip: &str, (tint, accent): (Color32, Color32), active: bool| {
                 let b = IconButton::new(icon).tip(tr(tip)).tint(tint).accent(accent).active(active).width(w);
@@ -10044,12 +10078,12 @@ impl App {
                     item(ui, &mut cmd, &format!("tool:{}", d.name), d.icon, d.name, &format!("{} ({})", tr(d.name), theme::keys(d.key)), tint, self.tool == d.tool);
                 }
                 item(ui, &mut cmd, "text", "text", "Text", "Text (T)", theme::tool_color(theme::ToolKind::Text), false);
-                item(ui, &mut cmd, "import", "open", "Import", "Import SVG, DXF, LightBurn files or pictures (⌘I)", (theme::TOOL_FILE, theme::TOOL_FILE), false);
+                item(ui, &mut cmd, "import", "open", "Import", "Import SVG, DXF, LightBurn files or pictures (⌘I)", (theme::tool_file(), theme::tool_file()), false);
                 ui.add_space(6.0);
                 theme::hline(ui);
                 ui.add_space(6.0);
-                item(ui, &mut cmd, "extents", "extents", "Fit", "Fit the design in the view (F)", (theme::GROUP_VIEW, theme::GROUP_VIEW), false);
-                item(ui, &mut cmd, "mtest", "laser", "Test grid", "Material test: a grid of speeds and powers", (theme::ORANGE, theme::ORANGE), false);
+                item(ui, &mut cmd, "extents", "extents", "Fit", "Fit the design in the view (F)", (theme::group_view(), theme::group_view()), false);
+                item(ui, &mut cmd, "mtest", "laser", "Test grid", "Material test: a grid of speeds and powers", (theme::orange(), theme::orange()), false);
             });
         });
         if let Some(c) = cmd {
@@ -10062,7 +10096,7 @@ impl App {
             // Start / Pause / Stop / Frame stay in reach: a card over the canvas's bottom right corner
             let mut cmd: Option<String> = None;
             egui::Area::new(egui::Id::new("jobfloat")).anchor(egui::Align2::RIGHT_BOTTOM, vec2(-12.0, -40.0)).show(ui.ctx(), |ui| {
-                egui::Frame::new().fill(theme::PANEL).corner_radius(10).stroke(Stroke::new(1.0, theme::BORDER_STRONG)).inner_margin(10).show(ui, |ui| {
+                egui::Frame::new().fill(theme::panel()).corner_radius(10).stroke(Stroke::new(1.0, theme::border_strong())).inner_margin(10).show(ui, |ui| {
                     ui.set_max_width(320.0);
                     ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                     self.job_strip(ui, &mut cmd);
@@ -10086,14 +10120,14 @@ impl App {
         } else {
             380.0
         };
-        egui::Panel::right("side").resizable(false).exact_size(width).frame(egui::Frame::new().fill(theme::PANEL)).show(ui, |ui| {
+        egui::Panel::right("side").resizable(false).exact_size(width).frame(egui::Frame::new().fill(theme::panel())).show(ui, |ui| {
             // GCarve's way: tabs along the top, one page at a time
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
             ui.horizontal(|ui| {
                 let sel_n = self.sel.len();
                 let props = if sel_n > 0 { format!("{} ({sel_n})", tr("Properties")) } else { tr("Properties").to_string() };
                 let state = if self.laser.connected() { format!("{} ●", tr("Laser")) } else { tr("Laser").to_string() };
-                for (i, (t, accent)) in [(tr("Cuts").to_string(), theme::ORANGE), (props, theme::MODE_DESIGN), (state, theme::MODE_SIMULATE)].iter().enumerate() {
+                for (i, (t, accent)) in [(tr("Cuts").to_string(), theme::orange()), (props, theme::mode_design()), (state, theme::mode_simulate())].iter().enumerate() {
                     let r = widgets::tab(ui, self.side_tab == i, t, *accent);
                     if i == 2 {
                         self.tour_rects[4] = r.rect;
@@ -10106,7 +10140,7 @@ impl App {
             });
             theme::hline(ui);
             // pinned at the bottom of every page: the job (Stop always in reach)
-            egui::Panel::bottom("jobstrip").frame(egui::Frame::new().fill(theme::BG).inner_margin(egui::Margin::same(10))).show(ui, |ui| {
+            egui::Panel::bottom("jobstrip").frame(egui::Frame::new().fill(theme::bg()).inner_margin(egui::Margin::same(10))).show(ui, |ui| {
                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                 self.job_strip(ui, &mut cmd);
                 self.tour_rects[5] = ui.min_rect();
@@ -10160,9 +10194,9 @@ impl App {
                 row,
                 5.0,
                 if selected {
-                    theme::ACCENT
+                    theme::accent()
                 } else if hovered {
-                    theme::RAISED_HOVER
+                    theme::raised_hover()
                 } else {
                     Color32::TRANSPARENT
                 },
@@ -10208,7 +10242,7 @@ impl App {
                 "Click: move the selected shapes to this layer · ⇧-click: select its shapes"
             });
             let (sw, _) = child.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
-            child.painter().rect(sw, 3.0, col(color), Stroke::new(1.0, theme::BORDER_STRONG), egui::StrokeKind::Inside);
+            child.painter().rect(sw, 3.0, col(color), Stroke::new(1.0, theme::border_strong()), egui::StrokeKind::Inside);
             // the name gets what the count, summary, eye and switch leave; a long one is cut short
             let name_w = (child.available_width() - 200.0).max(40.0);
             child.allocate_ui(vec2(name_w, 20.0), |ui| {
@@ -10216,14 +10250,14 @@ impl App {
                     egui::Label::new(RichText::new(&name).color(if selected {
                         Color32::WHITE
                     } else if output && visible {
-                        theme::TEXT
+                        theme::text()
                     } else {
-                        theme::TEXT_DISABLED
+                        theme::text_disabled()
                     }))
                     .truncate(),
                 )
             });
-            child.label(RichText::new(format!("{}", count)).color(if selected { Color32::WHITE } else { theme::TEXT_DIM }).size(11.0)).on_hover_text(format!("{count} shape(s) on this layer"));
+            child.label(RichText::new(format!("{}", count)).color(if selected { Color32::WHITE } else { theme::text_dim() }).size(11.0)).on_hover_text(format!("{count} shape(s) on this layer"));
             child.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let mut on = output;
                 if widgets::switch(ui, &mut on, tr(""))
@@ -10240,9 +10274,9 @@ impl App {
                     .tint(if selected {
                         Color32::WHITE
                     } else if visible {
-                        theme::TEXT
+                        theme::text()
                     } else {
-                        theme::TEXT_DISABLED
+                        theme::text_disabled()
                     })
                     .show(ui)
                     .clicked()
@@ -10267,7 +10301,7 @@ impl App {
                         trim(speed * self.speed_unit().0, if self.doc.inches && !self.machine.per_min { 2 } else { 1 }),
                         if nsubs > 0 { format!("{}% +{nsubs}", trim(power, 0)) } else { format!("{}%", trim(power, 0)) }
                     ))
-                    .color(if selected { Color32::WHITE } else { theme::TEXT_DIM })
+                    .color(if selected { Color32::WHITE } else { theme::text_dim() })
                     .size(11.0),
                 )
                 .on_hover_text(format!("Mode · speed ({}) · power", self.speed_unit().1));
@@ -10282,12 +10316,12 @@ impl App {
         self.layer = i;
         ui.add_space(4.0);
         // the selected layer's settings in their own inset card, so they read as belonging to that row
-        egui::Frame::new().fill(theme::BG).corner_radius(8).stroke(Stroke::new(1.0, theme::BORDER)).inner_margin(egui::Margin::symmetric(8, 8)).show(ui, |ui| {
+        egui::Frame::new().fill(theme::bg()).corner_radius(8).stroke(Stroke::new(1.0, theme::border())).inner_margin(egui::Margin::symmetric(8, 8)).show(ui, |ui| {
             self.layer_settings(ui, i);
         });
         if !self.sel.is_empty() {
             ui.add_space(8.0);
-            ui.add(egui::Label::new(RichText::new(format!("{} selected: size, position and points on the Properties tab", self.sel.len())).color(theme::TEXT_DIM).size(11.0)).truncate());
+            ui.add(egui::Label::new(RichText::new(format!("{} selected: size, position and points on the Properties tab", self.sel.len())).color(theme::text_dim()).size(11.0)).truncate());
         }
     }
 
@@ -10403,18 +10437,18 @@ impl App {
                         row_label(ui, tr("×"));
                     }
                 }
-                ui.label(RichText::new(if self.doc.inches { "in" } else { "mm" }).color(theme::TEXT_DIM));
+                ui.label(RichText::new(if self.doc.inches { "in" } else { "mm" }).color(theme::text_dim()));
             });
             ui.end_row();
             let b = self.doc.bounds();
             if !b.is_empty() {
                 row_label(ui, tr("Design"));
-                ui.add(egui::Label::new(RichText::new(format!("{} × {} at {}, {}", self.fmt(b.w()), self.fmt(b.h()), self.fmt(b.x0), self.fmt(b.y0))).color(theme::TEXT_DIM)).truncate());
+                ui.add(egui::Label::new(RichText::new(format!("{} × {} at {}, {}", self.fmt(b.w()), self.fmt(b.h()), self.fmt(b.x0), self.fmt(b.y0))).color(theme::text_dim())).truncate());
                 ui.end_row();
                 let off = b.x0 < -1e-6 || b.y0 < -1e-6 || b.x1 > bed[0] + 1e-6 || b.y1 > bed[1] + 1e-6;
                 if off {
                     row_label(ui, tr(""));
-                    ui.label(RichText::new(tr("Part of the design is off the bed")).color(theme::WARNING).size(11.0));
+                    ui.label(RichText::new(tr("Part of the design is off the bed")).color(theme::warning()).size(11.0));
                     ui.end_row();
                 }
             }
@@ -10429,7 +10463,7 @@ impl App {
         });
         ui.add(
             egui::Label::new(
-                RichText::new(tr("0,0 is the bed's front-left corner. With Start from › Bed the design burns where it sits here; the grid follows the zoom.")).color(theme::TEXT_DIM).size(11.0),
+                RichText::new(tr("0,0 is the bed's front-left corner. With Start from › Bed the design burns where it sits here; the grid follows the zoom.")).color(theme::text_dim()).size(11.0),
             )
             .wrap(),
         );
@@ -10481,7 +10515,7 @@ impl App {
                         let s = &self.doc.layers[i].subs[k - 1];
                         (if s.name.is_empty() || s.name == self.doc.layers[i].name { format!("Sub {k}") } else { s.name.clone() }, s.output)
                     };
-                    let text = if on { RichText::new(label) } else { RichText::new(label).strikethrough().color(theme::TEXT_DIM) };
+                    let text = if on { RichText::new(label) } else { RichText::new(label).strikethrough().color(theme::text_dim()) };
                     if ui.selectable_label(sub == k, text).on_hover_text(if on { "" } else { "Switched off: not burnt" }).clicked() {
                         self.sub = k;
                     }
@@ -10549,13 +10583,13 @@ impl App {
                     l.speed = v / k;
                     changed = true;
                 }
-                ui.add(egui::Label::new(RichText::new(unit).color(theme::TEXT_DIM)).truncate());
+                ui.add(egui::Label::new(RichText::new(unit).color(theme::text_dim())).truncate());
             });
             ui.end_row();
             row_label(ui, tr("Power"));
             ui.horizontal(|ui| {
                 changed |= ui.add(widgets::SpinBox::new(&mut l.power, 0.0..=100.0).step(5.0).width(120.0)).changed();
-                ui.add(egui::Label::new(RichText::new(tr("%")).color(theme::TEXT_DIM)).truncate());
+                ui.add(egui::Label::new(RichText::new(tr("%")).color(theme::text_dim())).truncate());
             });
             ui.end_row();
             if l.mode == Mode::Line && !beginner {
@@ -10565,7 +10599,7 @@ impl App {
                         .add(widgets::SpinBox::new(&mut l.power_min, 0.0..=100.0).step(1.0).width(120.0))
                         .on_hover_text("Ruida: the power in corners, where the head slows down; 0 = the same as Power")
                         .changed();
-                    ui.add(egui::Label::new(RichText::new(tr("%")).color(theme::TEXT_DIM)).truncate());
+                    ui.add(egui::Label::new(RichText::new(tr("%")).color(theme::text_dim())).truncate());
                 });
                 ui.end_row();
             }
@@ -10577,13 +10611,13 @@ impl App {
                 row_label(ui, tr("Frequency"));
                 ui.horizontal(|ui| {
                     changed |= ui.add(widgets::SpinBox::new(&mut l.freq_khz, 1.0..=1000.0).step(5.0).decimals(1).width(120.0)).on_hover_text("Galvo (fibre) pulse frequency").changed();
-                    ui.add(egui::Label::new(RichText::new(tr("kHz")).color(theme::TEXT_DIM)).truncate());
+                    ui.add(egui::Label::new(RichText::new(tr("kHz")).color(theme::text_dim())).truncate());
                 });
                 ui.end_row();
                 row_label(ui, tr("Pulse width"));
                 ui.horizontal(|ui| {
                     changed |= ui.add(widgets::SpinBox::new(&mut l.pulse_ns, 0..=1000).step(10.0).width(120.0)).on_hover_text("MOPA pulse width, ns (0 = the source's own)").changed();
-                    ui.add(egui::Label::new(RichText::new(tr("ns")).color(theme::TEXT_DIM)).truncate());
+                    ui.add(egui::Label::new(RichText::new(tr("ns")).color(theme::text_dim())).truncate());
                 });
                 ui.end_row();
             }
@@ -10603,14 +10637,14 @@ impl App {
                 row_label(ui, tr("Line interval"));
                 ui.horizontal(|ui| {
                     changed |= ui.add(LenBox::new(&mut l.interval, 0.02..=5.0, 0.02, 3, inches).width(120.0)).changed();
-                    ui.add(egui::Label::new(RichText::new(format!("{unit} · {} DPI", (MM_PER_IN / l.interval.max(0.001)).round())).color(theme::TEXT_DIM)).truncate())
+                    ui.add(egui::Label::new(RichText::new(format!("{unit} · {} DPI", (MM_PER_IN / l.interval.max(0.001)).round())).color(theme::text_dim())).truncate())
                         .on_hover_text("Space between scan lines, and the same as dots per inch");
                 });
                 ui.end_row();
                 row_label(ui, tr("Scan angle"));
                 ui.horizontal(|ui| {
                     changed |= ui.add(widgets::SpinBox::new(&mut l.angle, 0.0..=180.0).step(15.0).width(120.0)).changed();
-                    ui.add(egui::Label::new(RichText::new(tr("°")).color(theme::TEXT_DIM)).truncate());
+                    ui.add(egui::Label::new(RichText::new(tr("°")).color(theme::text_dim())).truncate());
                 });
                 ui.end_row();
             }
@@ -10644,14 +10678,14 @@ impl App {
                         }
                     }
                     if self.presets.is_empty() {
-                        ui.add(egui::Label::new(RichText::new(tr("None saved yet")).color(theme::TEXT_DIM)).truncate());
+                        ui.add(egui::Label::new(RichText::new(tr("None saved yet")).color(theme::text_dim())).truncate());
                     }
                 });
                 if ui.add(widgets::Button::new(tr("Save…"))).on_hover_text("Keep this layer's settings as a named material").clicked() {
                     pick = Some("preset-save".into());
                 }
                 if !l.link.is_empty() {
-                    ui.add(egui::Label::new(RichText::new(format!("↔ {}", l.link)).color(theme::TEXT_DIM)).truncate())
+                    ui.add(egui::Label::new(RichText::new(format!("↔ {}", l.link)).color(theme::text_dim())).truncate())
                         .on_hover_text("Follows this Material Library entry: saving the entry again updates the layer. Changing a setting here unlinks it");
                     if ui.add(widgets::Button::new(tr("Unlink"))).clicked() {
                         l.link.clear();
@@ -10691,7 +10725,7 @@ impl App {
                 }
                 ui.horizontal_wrapped(|ui| {
                     for (k, name) in tabs {
-                        if widgets::tab(ui, self.cut_tab == *k, tr(name), theme::ACCENT).clicked() {
+                        if widgets::tab(ui, self.cut_tab == *k, tr(name), theme::accent()).clicked() {
                             self.cut_tab = *k;
                         }
                     }
@@ -10721,13 +10755,13 @@ impl App {
                         row_label(ui, tr("Pause before"));
                         ui.horizontal(|ui| {
                             changed |= ui.add(widgets::SpinBox::new(&mut l.pause_before, 0.0..=60000.0).step(100.0).decimals(0)).on_hover_text("Wait this long before the layer starts").changed();
-                            ui.add(egui::Label::new(RichText::new(tr("ms")).color(theme::TEXT_DIM)).truncate());
+                            ui.add(egui::Label::new(RichText::new(tr("ms")).color(theme::text_dim())).truncate());
                         });
                         ui.end_row();
                         row_label(ui, tr("Pause after"));
                         ui.horizontal(|ui| {
                             changed |= ui.add(widgets::SpinBox::new(&mut l.pause_after, 0.0..=60000.0).step(100.0).decimals(0)).on_hover_text("Wait this long after the layer ends").changed();
-                            ui.add(egui::Label::new(RichText::new(tr("ms")).color(theme::TEXT_DIM)).truncate());
+                            ui.add(egui::Label::new(RichText::new(tr("ms")).color(theme::text_dim())).truncate());
                         });
                         ui.end_row();
                         if !l.subs.is_empty() || self.is_galvo_device() {
@@ -10738,7 +10772,7 @@ impl App {
                                     l.global_passes = n;
                                     changed = true;
                                 }
-                                ui.add(egui::Label::new(RichText::new(tr("×")).color(theme::TEXT_DIM)).truncate());
+                                ui.add(egui::Label::new(RichText::new(tr("×")).color(theme::text_dim())).truncate());
                             });
                             ui.end_row();
                         }
@@ -10749,7 +10783,7 @@ impl App {
                                 .add(LenBox::new(&mut l.z_offset, -50.0..=50.0, 0.1, 2, inches).width(120.0))
                                 .on_hover_text("G-code lasers with a Z axis: move from the starting height before this layer (− = down)")
                                 .changed();
-                            ui.add(egui::Label::new(RichText::new(unit).color(theme::TEXT_DIM)).truncate());
+                            ui.add(egui::Label::new(RichText::new(unit).color(theme::text_dim())).truncate());
                         });
                         ui.end_row();
                         if self.machine.dynamic {
@@ -10764,7 +10798,7 @@ impl App {
                             ui.horizontal(|ui| {
                                 changed |=
                                     ui.add(LenBox::new(&mut l.z_step, -10.0..=10.0, 0.1, 2, inches).width(120.0)).on_hover_text("Each pass moves this much more (− = down into thick stock)").changed();
-                                ui.add(egui::Label::new(RichText::new(if inches { "in / pass" } else { "mm / pass" }).color(theme::TEXT_DIM)).truncate());
+                                ui.add(egui::Label::new(RichText::new(if inches { "in / pass" } else { "mm / pass" }).color(theme::text_dim())).truncate());
                             });
                             ui.end_row();
                         }
@@ -10775,19 +10809,19 @@ impl App {
                             ui.horizontal(|ui| {
                                 changed |=
                                     ui.add(LenBox::new(&mut l.kerf, -5.0..=5.0, 0.05, 2, inches).width(120.0)).on_hover_text("+ cuts outside the line (the part comes out bigger), − inside").changed();
-                                ui.add(egui::Label::new(RichText::new(unit).color(theme::TEXT_DIM)).truncate());
+                                ui.add(egui::Label::new(RichText::new(unit).color(theme::text_dim())).truncate());
                             });
                             ui.end_row();
                             row_label(ui, tr("Tabs"));
                             ui.horizontal(|ui| {
                                 changed |= ui.add(widgets::SpinBox::new(&mut l.tabs, 0..=50)).on_hover_text("Bridges left uncut so parts stay in the sheet (0 = none)").changed();
-                                ui.add(egui::Label::new(RichText::new(tr("per shape")).color(theme::TEXT_DIM)).truncate());
+                                ui.add(egui::Label::new(RichText::new(tr("per shape")).color(theme::text_dim())).truncate());
                             });
                             ui.end_row();
                             row_label(ui, tr("Tab length"));
                             ui.horizontal(|ui| {
                                 changed |= ui.add(LenBox::new(&mut l.tab_len, 0.2..=20.0, 0.5, 1, inches).width(120.0)).changed();
-                                ui.add(egui::Label::new(RichText::new(unit).color(theme::TEXT_DIM)).truncate());
+                                ui.add(egui::Label::new(RichText::new(unit).color(theme::text_dim())).truncate());
                             });
                             ui.end_row();
                             if l.tabs > 0 {
@@ -10810,7 +10844,7 @@ impl App {
                                     .add(LenBox::new(&mut l.lead_in, 0.0..=20.0, 0.5, 2, inches).width(90.0))
                                     .on_hover_text("Closed shapes start this far off the line, in the waste (0 = off)")
                                     .changed();
-                                ui.add(egui::Label::new(RichText::new(unit).color(theme::TEXT_DIM)).truncate());
+                                ui.add(egui::Label::new(RichText::new(unit).color(theme::text_dim())).truncate());
                                 if l.lead_in > 0.0 || l.lead_out > 0.0 {
                                     changed |= widgets::checkbox(ui, &mut l.lead_arc, tr("arc")).on_hover_text("Lead-in and lead-out as a quarter circle that meets the path along it").changed();
                                 }
@@ -10823,14 +10857,14 @@ impl App {
                                         .add(widgets::SpinBox::new(&mut l.lead_angle, 0.0..=85.0).step(15.0).decimals(0).width(90.0))
                                         .on_hover_text("0 = straight out into the waste; higher comes in nearer along the path")
                                         .changed();
-                                    ui.add(egui::Label::new(RichText::new(tr("°")).color(theme::TEXT_DIM)).truncate());
+                                    ui.add(egui::Label::new(RichText::new(tr("°")).color(theme::text_dim())).truncate());
                                 });
                                 ui.end_row();
                             }
                             row_label(ui, tr("Overcut"));
                             ui.horizontal(|ui| {
                                 changed |= ui.add(LenBox::new(&mut l.overcut, 0.0..=20.0, 0.5, 2, inches).width(90.0)).on_hover_text("Run on past the start so the loop closes").changed();
-                                ui.add(egui::Label::new(RichText::new(unit).color(theme::TEXT_DIM)).truncate());
+                                ui.add(egui::Label::new(RichText::new(unit).color(theme::text_dim())).truncate());
                             });
                             ui.end_row();
                             row_label(ui, tr("Lead-out"));
@@ -10839,7 +10873,7 @@ impl App {
                                     .add(LenBox::new(&mut l.lead_out, 0.0..=20.0, 0.5, 2, inches).width(90.0))
                                     .on_hover_text("Closed shapes end by running this far off the path, into the waste (0 = off)")
                                     .changed();
-                                ui.add(egui::Label::new(RichText::new(unit).color(theme::TEXT_DIM)).truncate());
+                                ui.add(egui::Label::new(RichText::new(unit).color(theme::text_dim())).truncate());
                             });
                             ui.end_row();
                             row_label(ui, tr("Pause"));
@@ -10849,7 +10883,7 @@ impl App {
                                     .on_hover_text("Stand still this long before each cut (ms, G-code)")
                                     .changed();
                                 changed |= ui.add(widgets::SpinBox::new(&mut l.pause_end, 0.0..=10000.0).step(50.0).decimals(0).width(70.0)).on_hover_text("… and after it (ms)").changed();
-                                ui.add(egui::Label::new(RichText::new(tr("ms")).color(theme::TEXT_DIM)).truncate());
+                                ui.add(egui::Label::new(RichText::new(tr("ms")).color(theme::text_dim())).truncate());
                             });
                             ui.end_row();
                             if l.pause_start > 0.0 || l.pause_end > 0.0 {
@@ -10859,7 +10893,7 @@ impl App {
                                         .add(widgets::SpinBox::new(&mut l.pierce, 0.0..=100.0).step(5.0).decimals(0).width(80.0))
                                         .on_hover_text("Beam on at this power while paused, to pierce thick stock (0 = off)")
                                         .changed();
-                                    ui.add(egui::Label::new(RichText::new(tr("%")).color(theme::TEXT_DIM)).truncate());
+                                    ui.add(egui::Label::new(RichText::new(tr("%")).color(theme::text_dim())).truncate());
                                 });
                                 ui.end_row();
                             }
@@ -10881,26 +10915,26 @@ impl App {
                                     .add(LenBox::new(&mut l.wobble_mm, 0.0..=10.0, 0.1, 2, inches).width(120.0))
                                     .on_hover_text("Circle diameter (0 = off): a wider, cleaner line on a galvo")
                                     .changed();
-                                ui.add(egui::Label::new(RichText::new(if inches { "in Ø" } else { "mm Ø" }).color(theme::TEXT_DIM)).truncate());
+                                ui.add(egui::Label::new(RichText::new(if inches { "in Ø" } else { "mm Ø" }).color(theme::text_dim())).truncate());
                             });
                             ui.end_row();
                             row_label(ui, tr("Wobble step"));
                             ui.horizontal(|ui| {
                                 changed |= ui.add(LenBox::new(&mut l.wobble_step, 0.01..=5.0, 0.05, 2, inches).width(120.0)).on_hover_text("How far along the path each circle moves").changed();
-                                ui.add(egui::Label::new(RichText::new(unit).color(theme::TEXT_DIM)).truncate());
+                                ui.add(egui::Label::new(RichText::new(unit).color(theme::text_dim())).truncate());
                             });
                             ui.end_row();
                             row_label(ui, tr("Dot time"));
                             ui.horizontal(|ui| {
                                 changed |=
                                     ui.add(widgets::SpinBox::new(&mut l.dot_ms, 0.0..=5000.0).step(5.0).decimals(0)).on_hover_text("Fire this long at each dot (0 = off: dot mode is off)").changed();
-                                ui.add(egui::Label::new(RichText::new(tr("ms")).color(theme::TEXT_DIM)).truncate());
+                                ui.add(egui::Label::new(RichText::new(tr("ms")).color(theme::text_dim())).truncate());
                             });
                             ui.end_row();
                             row_label(ui, tr("Dot spacing"));
                             ui.horizontal(|ui| {
                                 changed |= ui.add(LenBox::new(&mut l.dot_mm, 0.1..=50.0, 0.5, 2, inches).width(120.0)).on_hover_text("Dots this far apart along the line").changed();
-                                ui.add(egui::Label::new(RichText::new(unit).color(theme::TEXT_DIM)).truncate());
+                                ui.add(egui::Label::new(RichText::new(unit).color(theme::text_dim())).truncate());
                             });
                             ui.end_row();
                         }
@@ -10908,13 +10942,13 @@ impl App {
                             row_label(ui, tr("Perforate: cut"));
                             ui.horizontal(|ui| {
                                 changed |= ui.add(LenBox::new(&mut l.perf_cut, 0.0..=50.0, 0.5, 1, inches).width(120.0)).on_hover_text("Cut this long (0 = no perforation)").changed();
-                                ui.add(egui::Label::new(RichText::new(unit).color(theme::TEXT_DIM)).truncate());
+                                ui.add(egui::Label::new(RichText::new(unit).color(theme::text_dim())).truncate());
                             });
                             ui.end_row();
                             row_label(ui, tr("Perforate: skip"));
                             ui.horizontal(|ui| {
                                 changed |= ui.add(LenBox::new(&mut l.perf_skip, 0.0..=50.0, 0.5, 1, inches).width(120.0)).on_hover_text("then skip this long").changed();
-                                ui.add(egui::Label::new(RichText::new(unit).color(theme::TEXT_DIM)).truncate());
+                                ui.add(egui::Label::new(RichText::new(unit).color(theme::text_dim())).truncate());
                             });
                             ui.end_row();
                         }
@@ -10927,7 +10961,7 @@ impl App {
                                     .add(LenBox::new(&mut l.overscan, 0.0..=20.0, 0.5, 1, inches).width(90.0))
                                     .on_hover_text("Run past each end of a scan line so the head is at speed while burning")
                                     .changed();
-                                ui.add(egui::Label::new(RichText::new(unit).color(theme::TEXT_DIM)).truncate());
+                                ui.add(egui::Label::new(RichText::new(unit).color(theme::text_dim())).truncate());
                                 if ui.add(widgets::Button::new(tr("Auto"))).on_hover_text("Room to reach this speed at the machine's acceleration (speed² ÷ 2 × acceleration, + 10 %)").clicked() {
                                     l.overscan = auto_overscan(l.speed, accel);
                                     changed = true;
@@ -10943,7 +10977,7 @@ impl App {
                                     .add(LenBox::new(&mut l.dot_width, 0.0..=1.0, 0.01, 2, inches).width(120.0))
                                     .on_hover_text("The beam's spot makes fills and pictures grow: each burn starts and ends half this inside")
                                     .changed();
-                                ui.add(egui::Label::new(RichText::new(unit).color(theme::TEXT_DIM)).truncate());
+                                ui.add(egui::Label::new(RichText::new(unit).color(theme::text_dim())).truncate());
                             });
                             ui.end_row();
                             row_label(ui, tr("One way"));
@@ -10963,13 +10997,13 @@ impl App {
                                         .add(widgets::SpinBox::new(&mut l.cleanup_every, 0..=50))
                                         .on_hover_text("After every this many passes, go over the last one again lightly (0 = never)")
                                         .changed();
-                                    ui.add(egui::Label::new(RichText::new(tr("passes")).color(theme::TEXT_DIM)).truncate());
+                                    ui.add(egui::Label::new(RichText::new(tr("passes")).color(theme::text_dim())).truncate());
                                 });
                                 ui.end_row();
                                 row_label(ui, tr("Clean-up power"));
                                 ui.horizontal(|ui| {
                                     changed |= ui.add(widgets::SpinBox::new(&mut l.cleanup_power, 1.0..=100.0).step(5.0).decimals(0)).on_hover_text("% of the layer's power").changed();
-                                    ui.add(egui::Label::new(RichText::new(tr("%")).color(theme::TEXT_DIM)).truncate());
+                                    ui.add(egui::Label::new(RichText::new(tr("%")).color(theme::text_dim())).truncate());
                                 });
                                 ui.end_row();
                             }
@@ -10982,7 +11016,7 @@ impl App {
                                     .add(widgets::SpinBox::new(&mut l.angle_step, -180.0..=180.0).step(15.0).decimals(1).width(90.0))
                                     .on_hover_text("Each pass hatches at a new angle (a hatch family: even shading on a galvo)")
                                     .changed();
-                                ui.add(egui::Label::new(RichText::new(tr("° / pass")).color(theme::TEXT_DIM)).truncate());
+                                ui.add(egui::Label::new(RichText::new(tr("° / pass")).color(theme::text_dim())).truncate());
                                 if l.angle_step.abs() > 1e-9 {
                                     changed |= widgets::checkbox(ui, &mut l.auto_rotate, tr("each job")).on_hover_text("The starting angle also moves on by this every time the job starts").changed();
                                 }
@@ -11012,7 +11046,7 @@ impl App {
                                     .on_hover_text("Outlines burnt round the edge after the fill, each a gap further in: a clean edge (galvo)")
                                     .changed();
                                 if l.loops > 1 {
-                                    ui.add(egui::Label::new(RichText::new(tr("gap")).color(theme::TEXT_DIM)).truncate());
+                                    ui.add(egui::Label::new(RichText::new(tr("gap")).color(theme::text_dim())).truncate());
                                     changed |= ui.add(LenBox::new(&mut l.loop_gap, 0.01..=5.0, 0.01, 3, inches).width(70.0)).changed();
                                 }
                             });
@@ -11020,7 +11054,7 @@ impl App {
                             row_label(ui, tr("Fill inset"));
                             ui.horizontal(|ui| {
                                 changed |= ui.add(LenBox::new(&mut l.hatch_inset, 0.0..=5.0, 0.01, 3, inches).width(120.0)).on_hover_text("Keep the hatch this far inside the edge").changed();
-                                ui.add(egui::Label::new(RichText::new(unit).color(theme::TEXT_DIM)).truncate());
+                                ui.add(egui::Label::new(RichText::new(unit).color(theme::text_dim())).truncate());
                             })
                             .response
                             .on_hover_text("The fill lines stop this far inside the edge (inside the last loop): no burnt rim where they turn");
@@ -11031,7 +11065,7 @@ impl App {
                             row_label(ui, tr("Ramp"));
                             ui.horizontal(|ui| {
                                 changed |= ui.add(LenBox::new(&mut l.ramp, 0.0..=10.0, 0.25, 2, inches).width(120.0)).changed();
-                                ui.add(egui::Label::new(RichText::new(unit).color(theme::TEXT_DIM)).truncate());
+                                ui.add(egui::Label::new(RichText::new(unit).color(theme::text_dim())).truncate());
                             })
                             .response
                             .on_hover_text("Power rises from Min power at every edge to full this far in: sloped shoulders for rubber stamps. GRBL and the galvo (fibre); 0 = off");
@@ -11151,7 +11185,7 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             row_label(ui, tr("Scale"));
             let r = ui.add(widgets::field(&mut self.scale_pct).desired_width(50.0)).on_hover_text("Enter scales the selection about the anchor");
-            ui.add(egui::Label::new(RichText::new(tr("%")).color(theme::TEXT_DIM)).truncate());
+            ui.add(egui::Label::new(RichText::new(tr("%")).color(theme::text_dim())).truncate());
             if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                 if let Ok(k) = self.scale_pct.trim().trim_end_matches('%').parse::<f64>() {
                     if k > 0.1 && (k - 100.0).abs() > 1e-9 {
@@ -11168,7 +11202,7 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             row_label(ui, tr("Rotate"));
             let r = ui.add(widgets::field(&mut self.angle).desired_width(60.0)).on_hover_text("Enter turns the selection about the anchor");
-            ui.add(egui::Label::new(RichText::new(tr("°")).color(theme::TEXT_DIM)).truncate());
+            ui.add(egui::Label::new(RichText::new(tr("°")).color(theme::text_dim())).truncate());
             if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                 if let Ok(a) = self.angle.trim().parse::<f64>() {
                     if a.abs() > 1e-9 {
@@ -11185,7 +11219,7 @@ impl App {
             ui.horizontal_wrapped(|ui| {
                 row_label(ui, tr(label));
                 let r = ui.add(widgets::field(&mut self.skew[k]).desired_width(60.0)).on_hover_text("Enter skews the selection about the anchor");
-                ui.add(egui::Label::new(RichText::new(tr("°")).color(theme::TEXT_DIM)).truncate());
+                ui.add(egui::Label::new(RichText::new(tr("°")).color(theme::text_dim())).truncate());
                 skew_go |= r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             });
         }
@@ -11215,7 +11249,7 @@ impl App {
                 }
                 self.changed();
             }
-            ui.add(egui::Label::new(RichText::new(tr("% of the layer's power")).color(theme::TEXT_DIM).size(11.0)).truncate());
+            ui.add(egui::Label::new(RichText::new(tr("% of the layer's power")).color(theme::text_dim()).size(11.0)).truncate());
         });
         ui.horizontal_wrapped(|ui| {
             row_label(ui, tr("Cut priority"));
@@ -11229,7 +11263,7 @@ impl App {
                 }
                 self.changed();
             }
-            ui.add(egui::Label::new(RichText::new(tr("lower burns first")).color(theme::TEXT_DIM).size(11.0)).truncate());
+            ui.add(egui::Label::new(RichText::new(tr("lower burns first")).color(theme::text_dim()).size(11.0)).truncate());
         });
         if apply {
             self.apply_size();
@@ -11270,7 +11304,7 @@ impl App {
                         String::new()
                     }
                 ))
-                .color(theme::TEXT_DIM)
+                .color(theme::text_dim())
                 .size(11.0),
             );
         });
@@ -11282,18 +11316,18 @@ impl App {
                 gburn_core::Prim::Rect { radius } => {
                     row_label(ui, tr("Corner radius"));
                     ui.add(LenBox::new(radius, 0.0..=1000.0, 0.5, 2, inch).width(90.0));
-                    ui.label(RichText::new(if inch { "in" } else { "mm" }).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(if inch { "in" } else { "mm" }).color(theme::text_dim()));
                 }
                 gburn_core::Prim::Polygon { sides, inner, dual, .. } => {
                     row_label(ui, tr("Sides"));
                     ui.add(widgets::SpinBox::new(sides, 3..=64).width(70.0));
                     row_label(ui, tr("Star"));
                     ui.add(widgets::SpinBox::new(inner, 0.0..=95.0).step(5.0).decimals(0).width(70.0)).on_hover_text("Inner corners, % of the outer (0 = a plain polygon)");
-                    ui.label(RichText::new(tr("%")).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(tr("%")).color(theme::text_dim()));
                     if *inner > 0.0 {
                         row_label(ui, tr("Second star"));
                         ui.add(widgets::SpinBox::new(dual, 0.0..=200.0).step(5.0).decimals(0).width(70.0)).on_hover_text("Dual star: a second star this % of the size, turned half a point (0 = none)");
-                        ui.label(RichText::new(tr("%")).color(theme::TEXT_DIM));
+                        ui.label(RichText::new(tr("%")).color(theme::text_dim()));
                     }
                 }
             });
@@ -11314,7 +11348,7 @@ impl App {
             let li = self.doc.layers[sh.layer].interval;
             ui.label(
                 RichText::new(format!("{} × {} px · {:.0} DPI (the layer scans at {:.0} DPI)", r.w, r.h, dpi, MM_PER_IN / li.max(0.001)))
-                    .color(if dpi < MM_PER_IN / li.max(0.001) * 0.5 { theme::WARNING } else { theme::TEXT_DIM })
+                    .color(if dpi < MM_PER_IN / li.max(0.001) * 0.5 { theme::warning() } else { theme::text_dim() })
                     .size(11.0),
             )
             .on_hover_text("Under half the scan DPI: the picture will look blocky; use a bigger picture or a coarser line interval");
@@ -11353,9 +11387,9 @@ impl App {
                     row_label(ui, tr("Halftone"));
                     ui.horizontal_wrapped(|ui| {
                         touched |= ui.add(widgets::SpinBox::new(&mut ht[0], 0.0..=10.0).step(0.1).decimals(1).width(70.0)).changed();
-                        ui.add(egui::Label::new(RichText::new(tr("mm cell")).color(theme::TEXT_DIM)).truncate());
+                        ui.add(egui::Label::new(RichText::new(tr("mm cell")).color(theme::text_dim())).truncate());
                         touched |= ui.add(widgets::SpinBox::new(&mut ht[1], -90.0..=90.0).step(15.0).decimals(0).width(70.0)).changed();
-                        ui.add(egui::Label::new(RichText::new(tr("°")).color(theme::TEXT_DIM)).truncate());
+                        ui.add(egui::Label::new(RichText::new(tr("°")).color(theme::text_dim())).truncate());
                     })
                     .response
                     .on_hover_text("Cell 0 = six scan lines; 45° hides the screen best");
@@ -11397,7 +11431,7 @@ impl App {
             if let Some((_, tex)) = &self.pic_preview {
                 let sz = tex.size_vec2();
                 let k = (ui.available_width() / sz.x).min(160.0 / sz.y);
-                ui.label(RichText::new(tr("As it will burn")).color(theme::TEXT_DIM).size(11.0));
+                ui.label(RichText::new(tr("As it will burn")).color(theme::text_dim()).size(11.0));
                 ui.image((tex.id(), sz * k));
             }
         }
@@ -11439,7 +11473,7 @@ impl App {
 
     fn node_box(&mut self, ui: &mut egui::Ui) {
         let Some((id, idx)) = self.node_sel else {
-            ui.add(egui::Label::new(RichText::new(tr("Click a point of the selected shape to edit it")).color(theme::TEXT_DIM).size(11.0)).truncate());
+            ui.add(egui::Label::new(RichText::new(tr("Click a point of the selected shape to edit it")).color(theme::text_dim()).size(11.0)).truncate());
             return;
         };
         let Some(n) = self.doc.find(id).and_then(|s| s.contour.nodes.get(idx)).copied() else {
@@ -11479,7 +11513,7 @@ impl App {
                     apply = true;
                 }
             }
-            ui.label(RichText::new(if self.doc.inches { "in" } else { "mm" }).color(theme::TEXT_DIM));
+            ui.label(RichText::new(if self.doc.inches { "in" } else { "mm" }).color(theme::text_dim()));
         });
         ui.horizontal_wrapped(|ui| {
             let smooth = n.has_in || n.has_out;
@@ -11548,7 +11582,7 @@ impl App {
         if !self.profiles.is_empty() {
             ui.horizontal_wrapped(|ui| {
                 ui.add_enabled_ui(!connected, |ui| self.profile_picker(ui, cmd));
-                ui.add(egui::Label::new(RichText::new(tr("machine")).color(theme::TEXT_DIM)).truncate());
+                ui.add(egui::Label::new(RichText::new(tr("machine")).color(theme::text_dim())).truncate());
             });
         }
         ui.horizontal_wrapped(|ui| {
@@ -11610,18 +11644,18 @@ impl App {
             let (state, valid) = self.laser.state_text();
             let (x, y) = self.laser.pos_mm();
             let state_col = match state.split(':').next().unwrap_or("") {
-                "Idle" => theme::MODE_SIMULATE,
-                "Run" | "Jog" | "Home" => theme::ACCENT,
-                "Hold" | "Door" => theme::WARNING,
-                "Alarm" => theme::DANGER,
-                _ => theme::TEXT_DIM,
+                "Idle" => theme::mode_simulate(),
+                "Run" | "Jog" | "Home" => theme::accent(),
+                "Hold" | "Door" => theme::warning(),
+                "Alarm" => theme::danger(),
+                _ => theme::text_dim(),
             };
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(if valid { state.as_str() } else { tr("Waiting…") }).color(state_col).font(widgets::bold(13.0)));
-                ui.add(egui::Label::new(RichText::new(format!("X {}  Y {}", self.fmt(x), self.fmt(y))).color(theme::TEXT_DIM)).truncate());
+                ui.add(egui::Label::new(RichText::new(format!("X {}  Y {}", self.fmt(x), self.fmt(y))).color(theme::text_dim())).truncate());
                 // a Ruida's panel counts from its home corner (rear-left on Thunder): show its numbers too
                 if let Some((px, py)) = self.laser.ruida.as_ref().filter(|r| r.seen).map(|r| r.pos) {
-                    ui.add(egui::Label::new(RichText::new(format!("· {} X {:.2} Y {:.2}", tr("panel"), px as f64 / 1000.0, py as f64 / 1000.0)).color(theme::TEXT_DIM).size(11.0)))
+                    ui.add(egui::Label::new(RichText::new(format!("· {} X {:.2} Y {:.2}", tr("panel"), px as f64 / 1000.0, py as f64 / 1000.0)).color(theme::text_dim()).size(11.0)))
                         .on_hover_text("The controller's own numbers, as its screen shows them (from its home corner). GBurn's X / Y count from the bed's front-left, like the design.");
                 }
                 if state.starts_with("Alarm") && ui.add(widgets::Button::new(tr("Unlock"))).clicked() {
@@ -11630,7 +11664,7 @@ impl App {
             });
             if let Some(cb) = self.laser.controller_bed().filter(|cb| (cb[0] - self.machine.bed[0]).abs() > 0.5 || (cb[1] - self.machine.bed[1]).abs() > 0.5) {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(format!("The controller's bed is {} × {}", self.fmt(cb[0]), self.fmt(cb[1]))).color(theme::WARNING));
+                    ui.label(RichText::new(format!("The controller's bed is {} × {}", self.fmt(cb[0]), self.fmt(cb[1]))).color(theme::warning()));
                     if ui.add(widgets::Button::new(tr("Use it"))).clicked() {
                         *cmd = Some("usecontrollerbed".into());
                     }
@@ -11642,7 +11676,7 @@ impl App {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
                         RichText::new(format!("{} {cut:.0} / {eng:.0} mm/s², {} {:.0} × {:.0} mm/s", tr("The controller's acceleration (cut / engrave) is"), tr("top speed"), v[0], v[1]))
-                            .color(theme::TEXT_DIM),
+                            .color(theme::text_dim()),
                     )
                     .on_hover_text("Used for the time estimate only. Read from the controller's settings (addresses not yet checked on every Ruida: compare with its panel)");
                     if ui.add(widgets::Button::new(tr("Use it"))).clicked() {
@@ -11651,7 +11685,7 @@ impl App {
                 });
             }
             if state.starts_with("Door") {
-                ui.label(RichText::new(tr("Door open: the laser won't run until it is closed")).color(theme::WARNING));
+                ui.label(RichText::new(tr("Door open: the laser won't run until it is closed")).color(theme::warning()));
             }
             // Frame / Start / Pause / Stop and the jog pad are in the laser panel at the bottom
             let job = self.laser.job_state();
@@ -11678,7 +11712,7 @@ impl App {
             });
             // saved spots: a click goes there (beam off)
             ui.horizontal_wrapped(|ui| {
-                ui.add(egui::Label::new(RichText::new(tr("Spots")).color(theme::TEXT_DIM)).truncate());
+                ui.add(egui::Label::new(RichText::new(tr("Spots")).color(theme::text_dim())).truncate());
                 for (i, p) in self.machine.spots.iter().enumerate() {
                     if ui.add_enabled(job == Job::None, egui::Button::new(format!("{}", i + 1)).small()).on_hover_text(format!("Go to {}, {}", self.fmt(p[0]), self.fmt(p[1]))).clicked() {
                         *cmd = Some(format!("spot:{i}"));
@@ -11698,7 +11732,7 @@ impl App {
                     ui.add(widgets::field(&mut self.goto.0).desired_width(60.0));
                     ui.label(tr("Y"));
                     let r = ui.add(widgets::field(&mut self.goto.1).desired_width(60.0));
-                    ui.label(RichText::new(if self.doc.inches { "in" } else { "mm" }).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(if self.doc.inches { "in" } else { "mm" }).color(theme::text_dim()));
                     if ui.add_enabled(self.laser.connected() && job == Job::None, mover(tr("Go"))).clicked() || r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                         *cmd = Some("goto".into());
                     }
@@ -11713,7 +11747,7 @@ impl App {
                 let (fo, so) = (self.laser.status.feed_ov, self.laser.status.spindle_ov);
                 for (label, v, key) in [("Speed", fo, "speed"), ("Power", so, "power")] {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(format!("{} {v}%", tr(label))).color(if v == 100 { theme::TEXT_DIM } else { theme::WARNING }));
+                        ui.label(RichText::new(format!("{} {v}%", tr(label))).color(if v == 100 { theme::text_dim() } else { theme::warning() }));
                         if ui.add(widgets::Button::new("").icon("minus", false)).on_hover_text("−10 % now").clicked() {
                             *cmd = Some(format!("{key}-"));
                         }
@@ -11727,12 +11761,12 @@ impl App {
                 }
             }
             section(ui, "Jogging");
-            ui.label(RichText::new(tr("The jog pad is in the laser panel at the bottom, on every tab.")).color(theme::TEXT_DIM).size(11.0));
+            ui.label(RichText::new(tr("The jog pad is in the laser panel at the bottom, on every tab.")).color(theme::text_dim()).size(11.0));
             // jog pad, the step column beside it (under it on a narrow panel: a group can't wrap like a word)
             let beside = ui.available_width() > 340.0;
             ui.with_layout(if beside { egui::Layout::left_to_right(egui::Align::Min) } else { egui::Layout::top_down(egui::Align::Min) }, |ui| {
                 ui.vertical(|ui| {
-                    ui.add(egui::Label::new(RichText::new(tr("Step")).color(theme::TEXT_DIM)).truncate());
+                    ui.add(egui::Label::new(RichText::new(tr("Step")).color(theme::text_dim())).truncate());
                     // tape-measure steps: 1 / 10 / 50 mm, or 1/16 · 1/4 · 1 in when the design is in inches (status-bar mm / in)
                     let steps: [f64; 3] = if self.doc.inches { [MM_PER_IN / 16.0, MM_PER_IN / 4.0, MM_PER_IN] } else { [1.0, 10.0, 50.0] };
                     for (s, name) in steps.into_iter().zip(if self.doc.inches { ["1/16 in", "1/4 in", "1 in"] } else { ["1 mm", "10 mm", "50 mm"] }) {
@@ -11756,7 +11790,7 @@ impl App {
                                 store::save("jogcustom", &self.jog_custom);
                             }
                         }
-                        ui.label(RichText::new(if self.doc.inches { "in" } else { "mm" }).color(theme::TEXT_DIM));
+                        ui.label(RichText::new(if self.doc.inches { "in" } else { "mm" }).color(theme::text_dim()));
                     });
                 });
             });
@@ -11773,15 +11807,15 @@ impl App {
             });
             ui.add_space(8.0);
             // console
-            egui::CollapsingHeader::new(RichText::new(tr("Console")).color(theme::TEXT_DIM)).default_open(false).show(ui, |ui| {
+            egui::CollapsingHeader::new(RichText::new(tr("Console")).color(theme::text_dim())).default_open(false).show(ui, |ui| {
                 egui::ScrollArea::vertical().max_height(140.0).stick_to_bottom(true).show(ui, |ui| {
                     for l in self.laser.log_lines().iter().rev().take(60).collect::<Vec<_>>().into_iter().rev() {
                         ui.label(RichText::new(l).monospace().size(11.0).color(if l.starts_with('>') {
-                            theme::TEXT_DIM
+                            theme::text_dim()
                         } else if l.starts_with("error") || l.starts_with("ALARM") {
-                            theme::DANGER
+                            theme::danger()
                         } else {
-                            theme::TEXT
+                            theme::text()
                         }));
                     }
                 });
@@ -11844,7 +11878,7 @@ impl App {
             let holding = &mut self.jog_holding;
             // every cell the same size, so the arrows sit round Home in a true cross
             let mut jog = |ui: &mut egui::Ui, laser: &mut Laser, t: &'static str, dx: f64, dy: f64| {
-                let r = ui.add_sized(cell, widgets::Button::new("").icon(t, false).tone(theme::ORANGE, false));
+                let r = ui.add_sized(cell, widgets::Button::new("").icon(t, false).tone(theme::orange(), false));
                 if hold {
                     if r.is_pointer_button_down_on() && !*holding {
                         *holding = true;
@@ -11877,7 +11911,7 @@ impl App {
                 }
                 ui.end_row();
                 jog(ui, &mut self.laser, "arrow-left", -step, 0.0);
-                if ui.add_sized(cell, widgets::Button::new("").icon("house", false).tone(theme::ORANGE, false)).on_hover_text("Home").clicked() {
+                if ui.add_sized(cell, widgets::Button::new("").icon("house", false).tone(theme::orange(), false)).on_hover_text("Home").clicked() {
                     *cmd = Some("home".into());
                 }
                 jog(ui, &mut self.laser, "arrow-right", step, 0.0);
@@ -11919,15 +11953,15 @@ impl App {
         let compact = !connected || !(self.dock_open && (self.dock_tall() || self.dock_forced));
         let r = (!compact).then(|| {
             egui::Frame::new()
-                .fill(theme::PANEL)
-                .stroke(Stroke::new(1.0, if named { theme::ORANGE.gamma_multiply(0.6) } else { theme::BORDER_STRONG }))
+                .fill(theme::panel())
+                .stroke(Stroke::new(1.0, if named { theme::orange().gamma_multiply(0.6) } else { theme::border_strong() }))
                 .corner_radius(6)
                 .inner_margin(egui::Margin::symmetric(8, 4))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(tr("Laser")).color(theme::TEXT_DIM).size(11.0));
-                        let t = if named { RichText::new(title.clone()).font(widgets::bold(13.0)).color(Color32::WHITE) } else { RichText::new(tr("Choose your machine…")).color(theme::TEXT_DIM) };
+                        ui.label(RichText::new(tr("Laser")).color(theme::text_dim()).size(11.0));
+                        let t = if named { RichText::new(title.clone()).font(widgets::bold(13.0)).color(theme::text()) } else { RichText::new(tr("Choose your machine…")).color(theme::text_dim()) };
                         ui.add(egui::Label::new(t).truncate());
                     })
                 })
@@ -11946,11 +11980,11 @@ impl App {
         ui.horizontal(|ui| {
             let (state, valid) = self.laser.state_text();
             let dot = if !connected {
-                theme::TEXT_DIM
+                theme::text_dim()
             } else if running {
-                theme::ORANGE
+                theme::orange()
             } else {
-                theme::MODE_SIMULATE
+                theme::mode_simulate()
             };
             ui.label(RichText::new("●").color(dot));
             let name = if compact && named { format!("{title} · ") } else { String::new() };
@@ -12025,7 +12059,7 @@ impl App {
                 self.jog_grid(ui, cmd, [30.0, 26.0]);
                 ui.add_space(6.0);
                 ui.vertical(|ui| {
-                    ui.add(egui::Label::new(RichText::new(tr("Step")).color(theme::TEXT_DIM).size(11.0)).truncate());
+                    ui.add(egui::Label::new(RichText::new(tr("Step")).color(theme::text_dim()).size(11.0)).truncate());
                     let steps: [(f64, &str); 3] =
                         if self.doc.inches { [(MM_PER_IN / 16.0, "1/16 in"), (MM_PER_IN / 4.0, "1/4 in"), (MM_PER_IN, "1 in")] } else { [(1.0, "1 mm"), (10.0, "10 mm"), (50.0, "50 mm")] };
                     let shown = steps.iter().find(|(v, _)| (self.jog_step - v).abs() < 1e-9).map_or(self.fmt(self.jog_step), |(_, n)| n.to_string());
@@ -12035,7 +12069,7 @@ impl App {
                                 self.jog_step = v;
                             }
                         }
-                        ui.label(RichText::new(tr("Your own step: the Laser tab")).color(theme::TEXT_DIM).size(11.0));
+                        ui.label(RichText::new(tr("Your own step: the Laser tab")).color(theme::text_dim()).size(11.0));
                     });
                 });
             });
@@ -12046,7 +12080,7 @@ impl App {
             ui.add(
                 egui::Label::new(
                     RichText::new(format!("{} {} · {} {} · {} {}", tr("Job"), fmt_time(p.seconds), self.fmt(p.cut_mm), tr("cut"), self.fmt(p.travel_mm), tr("travel")))
-                        .color(theme::TEXT_DIM)
+                        .color(theme::text_dim())
                         .size(11.0),
                 )
                 .truncate(),
@@ -12054,7 +12088,7 @@ impl App {
             .on_hover_text(format!("{}\n{} lines of G-code", per.join("\n"), lines.len()));
         }
         for p in self.job_problems().iter().take(3) {
-            ui.add(egui::Label::new(RichText::new(format!("⚠ {p}")).color(theme::WARNING).size(11.0)).truncate()).on_hover_text(p.as_str());
+            ui.add(egui::Label::new(RichText::new(format!("⚠ {p}")).color(theme::warning()).size(11.0)).truncate()).on_hover_text(p.as_str());
         }
         // Start, Pause, Stop, Frame: Stop never last in the row, and the row wraps rather than hiding it
         ui.horizontal_wrapped(|ui| {
@@ -12073,7 +12107,7 @@ impl App {
                 *cmd = Some("pause".into());
             }
             // solid red whenever a laser is connected (idle or running), grey without one
-            if connected && ui.add(widgets::Button::new(tr("Stop")).icon("stop", false).tone(theme::DANGER, true)).on_hover_text("Stop the laser now").clicked() {
+            if connected && ui.add(widgets::Button::new(tr("Stop")).icon("stop", false).tone(theme::danger(), true)).on_hover_text("Stop the laser now").clicked() {
                 *cmd = Some("stop".into());
             }
             if connected && ui
@@ -12109,7 +12143,7 @@ impl App {
                     self.plan_gen_key += 1;
                 }
                 if sf >= 1 && !open {
-                    ui.add(egui::Label::new(RichText::new(tr(ORIGINS[self.machine.origin as usize % 9])).color(theme::TEXT_DIM).size(11.0)).truncate());
+                    ui.add(egui::Label::new(RichText::new(tr(ORIGINS[self.machine.origin as usize % 9])).color(theme::text_dim()).size(11.0)).truncate());
                 } else if sf >= 1 {
                     let mut o = self.machine.origin;
                     if origin_picker(ui, &mut o) {
@@ -12117,7 +12151,7 @@ impl App {
                         self.save_machine();
                         self.plan_gen_key += 1;
                     }
-                    ui.add(egui::Label::new(RichText::new(tr(ORIGINS[self.machine.origin as usize % 9])).color(theme::TEXT_DIM).size(11.0)).truncate())
+                    ui.add(egui::Label::new(RichText::new(tr(ORIGINS[self.machine.origin as usize % 9])).color(theme::text_dim()).size(11.0)).truncate())
                         .on_hover_text("Which point of the design sits where the head is (user origin: at the saved spot)");
                     if !self.sel.is_empty() || self.machine.sel_origin {
                         let mut so = self.machine.sel_origin;
@@ -12192,21 +12226,21 @@ impl App {
     }
 
     fn status_bar(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::bottom("status").frame(egui::Frame::new().fill(theme::BG).inner_margin(egui::Margin { left: 10, right: 10, top: 4, bottom: 4 })).show(ui, |ui| {
+        egui::Panel::bottom("status").frame(egui::Frame::new().fill(theme::bg()).inner_margin(egui::Margin { left: 10, right: 10, top: 4, bottom: 4 })).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if let Some(c) = self.cursor_mm.filter(|_| ui.ctx().content_rect().width() >= 600.0) {
-                        ui.label(RichText::new(format!("{}, {}", self.fmt(c.x), self.fmt(c.y))).color(theme::TEXT_DIM).monospace());
+                        ui.label(RichText::new(format!("{}, {}", self.fmt(c.x), self.fmt(c.y))).color(theme::text_dim()).monospace());
                     }
                     // the selection's size
                     let sb = self.doc.bounds_of(&self.sel);
                     if !sb.is_empty() {
-                        ui.label(RichText::new(format!("{} × {}", self.fmt(sb.w()), self.fmt(sb.h()))).color(theme::TEXT).monospace()).on_hover_text("The selection's width × height");
+                        ui.label(RichText::new(format!("{} × {}", self.fmt(sb.w()), self.fmt(sb.h()))).color(theme::text()).monospace()).on_hover_text("The selection's width × height");
                     }
                     // Snap: the grid step clicks land on (⇧ always snaps to 5 mm)
                     let label = if self.snap_mm > 0.0 { format!("{} {}", tr("Snap"), self.fmt(self.snap_mm)) } else { tr("Snap off").into() };
                     let mut snap_cmd: Option<String> = None;
-                    ui.menu_button(RichText::new(label).color(theme::TEXT_DIM), |ui| {
+                    ui.menu_button(RichText::new(label).color(theme::text_dim()), |ui| {
                         widgets::menu_style(ui.style_mut());
                         let mut o = self.osnap;
                         if widgets::menu_check(ui, "Snap to Objects", "", &mut o).clicked() {
@@ -12231,7 +12265,7 @@ impl App {
                     let cur = self.doc.page.min(n - 1);
                     let label = self.doc.pages.get(cur).map_or(format!("{} 1", tr("Page")), |p| p.name.clone());
                     let mut page_cmd: Option<String> = None;
-                    ui.menu_button(RichText::new(if n > 1 { format!("{label} of {n}") } else { label }).color(theme::TEXT_DIM), |ui| {
+                    ui.menu_button(RichText::new(if n > 1 { format!("{label} of {n}") } else { label }).color(theme::text_dim()), |ui| {
                         widgets::menu_style(ui.style_mut());
                         for (i, p) in self.doc.pages.iter().enumerate() {
                             let mut on = i == cur;
@@ -12268,7 +12302,7 @@ impl App {
                         self.run(ui.ctx(), &c);
                     }
                     let u = if self.doc.inches { "in" } else { "mm" };
-                    if ui.add(egui::Button::new(RichText::new(u).color(theme::TEXT_DIM)).frame(false)).on_hover_text("Switch between millimetres and inches").clicked() {
+                    if ui.add(egui::Button::new(RichText::new(u).color(theme::text_dim())).frame(false)).on_hover_text("Switch between millimetres and inches").clicked() {
                         self.run(ui.ctx(), "units");
                     }
                     // LightBurn's colour palette: a click puts the selection on that colour's layer (made if needed),
@@ -12283,7 +12317,7 @@ impl App {
                         ui.painter().rect_filled(r.shrink(1.5), 2.0, col);
                         let on = cur == Some(*c);
                         if on || resp.hovered() {
-                            ui.painter().rect_stroke(r, 3.0, Stroke::new(if on { 2.0 } else { 1.0 }, theme::TEXT), egui::StrokeKind::Inside);
+                            ui.painter().rect_stroke(r, 3.0, Stroke::new(if on { 2.0 } else { 1.0 }, theme::text()), egui::StrokeKind::Inside);
                         }
                         let name = self.doc.layers.iter().find(|l| l.color == *c).map_or_else(|| "new layer".to_string(), |l| l.name.clone());
                         if resp.on_hover_text(if self.sel.is_empty() { format!("Draw on this colour ({name})") } else { format!("Move the selection to this colour ({name})") }).clicked() {
@@ -12305,11 +12339,11 @@ impl App {
                         };
                         // an error in the status bar comes with a Report button (owner: problems should be easy to send in)
                         if is_error_text(&self.status)
-                            && ui.add(widgets::Button::new(tr("Report…")).tone(theme::WARNING, false)).on_hover_text("Send this problem to GBurn with the details filled in").clicked()
+                            && ui.add(widgets::Button::new(tr("Report…")).tone(theme::warning(), false)).on_hover_text("Send this problem to GBurn with the details filled in").clicked()
                         {
                             self.run(ui.ctx(), "report");
                         }
-                        ui.add(egui::Label::new(RichText::new(&msg).color(if is_error_text(&self.status) { theme::WARNING } else { theme::TEXT_DIM })).truncate()).on_hover_text(msg);
+                        ui.add(egui::Label::new(RichText::new(&msg).color(if is_error_text(&self.status) { theme::warning() } else { theme::text_dim() })).truncate()).on_hover_text(msg);
                     });
                 });
             });
@@ -12324,7 +12358,7 @@ impl App {
             return; // not drawn yet (first frame)
         }
         let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("tour")));
-        painter.rect_stroke(target.shrink(1.0), 8.0, Stroke::new(2.5, theme::ORANGE), egui::StrokeKind::Inside);
+        painter.rect_stroke(target.shrink(1.0), 8.0, Stroke::new(2.5, theme::orange()), egui::StrokeKind::Inside);
         // the card beside the target: left of things on the right, right of things on the left, inside the canvas
         let screen = ctx.content_rect();
         let (at, pivot) = match k {
@@ -12336,7 +12370,7 @@ impl App {
         let (title, body) = TOUR[k];
         let mut go: Option<i32> = None;
         egui::Area::new(egui::Id::new("tourcard")).order(egui::Order::Foreground).fixed_pos(at).pivot(pivot).constrain(true).show(ctx, |ui| {
-            egui::Frame::new().fill(theme::PANEL).corner_radius(10).stroke(Stroke::new(1.5, theme::ORANGE)).inner_margin(14).show(ui, |ui| {
+            egui::Frame::new().fill(theme::panel()).corner_radius(10).stroke(Stroke::new(1.5, theme::orange())).inner_margin(14).show(ui, |ui| {
                 ui.set_width(290.0);
                 ui.label(RichText::new(format!("{} · {} / {}", tr(title), k + 1, TOUR.len())).font(widgets::bold(14.0)));
                 ui.add_space(4.0);
@@ -12412,7 +12446,7 @@ impl App {
                     }
                 }
                 ui.add_space(6.0);
-                ui.label(RichText::new(tr("Nothing fires until you press Start. Frame traces the outline with the beam off.")).color(theme::WARNING));
+                ui.label(RichText::new(tr("Nothing fires until you press Start. Frame traces the outline with the beam off.")).color(theme::warning()));
                 ui.add_space(8.0);
                 if self.phone {
                     // three buttons don't fit a phone's width: the machine list on its own line, then Got it / Show me around
@@ -12491,7 +12525,7 @@ impl App {
                     if ui.add(LenBox::new(&mut h, 0.1..=2000.0, 0.5, 1, self.doc.inches).width(TEXT_NUM_W)).changed() {
                         self.text.1 = trim(h / k, 4);
                     }
-                    ui.label(RichText::new(if self.doc.inches { "in" } else { "mm" }).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(if self.doc.inches { "in" } else { "mm" }).color(theme::text_dim()));
                     if self.text_font.is_empty() {
                         widgets::checkbox(ui, &mut self.text.2, tr("Bold"));
                     }
@@ -12507,7 +12541,7 @@ impl App {
                                 pick_font = Some(String::new());
                             }
                             if !crate::fonts::ready() {
-                                ui.label(RichText::new(tr("Looking for this computer's fonts…")).color(theme::TEXT_DIM));
+                                ui.label(RichText::new(tr("Looking for this computer's fonts…")).color(theme::text_dim()));
                             }
                             ui.add(widgets::field(&mut self.font_search).desired_width(170.0).hint_text(tr("Search fonts")));
                             let all = crate::fonts::all();
@@ -12522,7 +12556,7 @@ impl App {
                             for f in families {
                                 let (is_fav, is_hidden) = (fav.iter().any(|v| v == f), hidden.iter().any(|h| h == f));
                                 let label = if is_fav { format!("★ {f}") } else { f.to_string() };
-                                let label = if is_hidden { RichText::new(label).color(theme::TEXT_DIM) } else { RichText::new(label) };
+                                let label = if is_hidden { RichText::new(label).color(theme::text_dim()) } else { RichText::new(label) };
                                 let r = ui.selectable_label(f == family, label).on_hover_text("Right-click: favourite / hide");
                                 if r.clicked() {
                                     // the family's Regular, else its first style
@@ -12557,7 +12591,7 @@ impl App {
                                 store::save("fonts", &serde_json::to_string(&self.font_lists).unwrap_or_default());
                             }
                             if !self.font_lists.1.is_empty() && words.is_empty() {
-                                ui.label(RichText::new(format!("{} hidden: search to find them", self.font_lists.1.len())).color(theme::TEXT_DIM));
+                                ui.label(RichText::new(format!("{} hidden: search to find them", self.font_lists.1.len())).color(theme::text_dim()));
                             }
                         });
                     });
@@ -12581,12 +12615,12 @@ impl App {
                 ui.horizontal(|ui| {
                     text_label(ui, tr("Spacing"));
                     text_num(ui, &mut self.text2.0, 0.0, -50.0..=500.0, 1.0, 1).on_hover_text("Extra space between letters, % of the height");
-                    ui.label(RichText::new(tr("%")).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(tr("%")).color(theme::text_dim()));
                 });
                 ui.horizontal(|ui| {
                     text_label(ui, tr("Line gap"));
                     text_num(ui, &mut self.text2.1, 1.0, 0.5..=5.0, 0.1, 2).on_hover_text("Line to line, × the height");
-                    ui.label(RichText::new(tr("× height")).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(tr("× height")).color(theme::text_dim()));
                 });
                 ui.horizontal(|ui| {
                     text_label(ui, tr("Align"));
@@ -12603,12 +12637,12 @@ impl App {
                 ui.horizontal(|ui| {
                     text_label(ui, tr("Width"));
                     text_num(ui, &mut self.text_shape.0, 100.0, 10.0..=400.0, 5.0, 0).on_hover_text("Narrow (under 100) or wide letters");
-                    ui.label(RichText::new(tr("%")).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(tr("%")).color(theme::text_dim()));
                 });
                 ui.horizontal(|ui| {
                     text_label(ui, tr("Slant"));
                     text_num(ui, &mut self.text_shape.1, 0.0, -60.0..=60.0, 5.0, 0).on_hover_text("Lean the letters (italic); negative leans back");
-                    ui.label(RichText::new(tr("°")).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(tr("°")).color(theme::text_dim()));
                 });
                 ui.horizontal(|ui| {
                     text_label(ui, tr("Fit to"));
@@ -12621,7 +12655,7 @@ impl App {
                     {
                         self.text_shape.2 = if f > 0.0 { trim(f / k, 4) } else { String::new() };
                     }
-                    ui.label(RichText::new(if self.doc.inches { "in" } else { "mm" }).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(if self.doc.inches { "in" } else { "mm" }).color(theme::text_dim()));
                     if !self.text_shape.2.trim().is_empty() {
                         widgets::checkbox(ui, &mut self.text_fit_keep, tr("whole")).on_hover_text("Shrink the whole line, height too, instead of squeezing the letters narrower");
                     }
@@ -12631,9 +12665,9 @@ impl App {
                     ui.horizontal(|ui| {
                         widgets::checkbox(ui, &mut self.text2.3, tr("Along the selected shape"));
                         if self.text2.3 {
-                            ui.label(RichText::new(tr("moved")).color(theme::TEXT_DIM));
+                            ui.label(RichText::new(tr("moved")).color(theme::text_dim()));
                             text_num(ui, &mut self.text_offset, 0.0, -100.0..=100.0, 5.0, 1).on_hover_text("% of the shape's length");
-                            ui.label(RichText::new(tr("%")).color(theme::TEXT_DIM));
+                            ui.label(RichText::new(tr("%")).color(theme::text_dim()));
                             widgets::checkbox(ui, &mut self.text_inside, tr("inside")).on_hover_text("Round a closed shape: inside it along the bottom (else outside along the top)");
                             widgets::checkbox(ui, &mut self.text_distort, tr("bend letters")).on_hover_text("The letters bend with the path (else each one stands straight on it)");
                         }
@@ -12645,11 +12679,11 @@ impl App {
                 });
                 widgets::checkbox(ui, &mut self.text_weld, tr("Weld the letters (one outline: script fonts, no double burns where letters overlap)"));
                 section(ui, "Variable text");
-                ui.label(RichText::new(tr("{n} = serial, {n:4} padded, {date}, {date:%d/%m/%Y}, {time}, {column} from a data file")).color(theme::TEXT_DIM).size(11.0));
+                ui.label(RichText::new(tr("{n} = serial, {n:4} padded, {date}, {date:%d/%m/%Y}, {time}, {column} from a data file")).color(theme::text_dim()).size(11.0));
                 ui.horizontal(|ui| {
                     text_label(ui, tr("Next number"));
                     text_num(ui, &mut self.text2.4, 1.0, 0.0..=999_999.0, 1.0, 0);
-                    ui.label(RichText::new(tr("step")).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(tr("step")).color(theme::text_dim()));
                     let mut st = self.machine.serial_step;
                     if ui.add(widgets::SpinBox::new(&mut st, 1..=1000).width(TEXT_NUM_W)).on_hover_text("How much the number goes up after each Start").changed() {
                         self.machine.serial_step = st;
@@ -12660,7 +12694,7 @@ impl App {
                     text_label(ui, tr("After"));
                     let (mut end, mut start) = (self.machine.serial_end, self.machine.serial_start);
                     let r1 = ui.add(widgets::SpinBox::new(&mut end, 0..=999_999).width(TEXT_NUM_W)).on_hover_text("0 = no end");
-                    ui.label(RichText::new(tr("start again from")).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(tr("start again from")).color(theme::text_dim()));
                     let r2 = ui.add(widgets::SpinBox::new(&mut start, 0..=999_999).width(TEXT_NUM_W));
                     if r1.changed() || r2.changed() {
                         (self.machine.serial_end, self.machine.serial_start) = (end, start);
@@ -12682,7 +12716,7 @@ impl App {
                         if IconButton::new("chevron-right").tip("Next row").size(14.0).show(ui).clicked() {
                             self.pending_cmd = Some("csvnext".into());
                         }
-                        ui.label(RichText::new(self.merge.headers.iter().map(|h| format!("{{{h}}}")).collect::<Vec<_>>().join(" ")).color(theme::TEXT_DIM).size(11.0));
+                        ui.label(RichText::new(self.merge.headers.iter().map(|h| format!("{{{h}}}")).collect::<Vec<_>>().join(" ")).color(theme::text_dim()).size(11.0));
                         if IconButton::new("x").tip("Forget the data file").size(12.0).show(ui).clicked() {
                             self.pending_cmd = Some("csvclear".into());
                         }
@@ -12723,7 +12757,7 @@ impl App {
             widgets::Dialog::new(tr("Controller Settings")).open(&mut open).modeless(self.dialog_at(), egui::Align2::RIGHT_TOP).width(440.0).show(ctx, |ui| {
                 ui.label(
                     RichText::new(tr("The Ruida's own settings. Save a backup before changing anything: a wrong value can stop the machine moving properly. Each write is read back."))
-                        .color(theme::WARNING)
+                        .color(theme::warning())
                         .size(11.0),
                 );
                 ui.add_space(4.0);
@@ -12733,7 +12767,7 @@ impl App {
                             let (k, label) = unit.scale();
                             ui.label(name);
                             let now = vals.iter().find(|(a, _)| *a == mem).map(|(_, v)| *v);
-                            ui.label(RichText::new(now.map_or("…".to_string(), |v| format!("{} {label}", trim(v as f64 * k, 3)))).color(theme::TEXT_DIM));
+                            ui.label(RichText::new(now.map_or("…".to_string(), |v| format!("{} {label}", trim(v as f64 * k, 3)))).color(theme::text_dim()));
                             let i = match self.cset_edit.iter().position(|(a, _)| *a == mem) {
                                 Some(i) => i,
                                 None => {
@@ -12750,7 +12784,7 @@ impl App {
                             let typed = self.cset_edit[i].1.trim().parse::<f64>().ok().map(|x| (x / k).round() as i64);
                             let differs = matches!((typed, now), (Some(t), Some(n)) if t != n);
                             if self.cset_arm == Some(mem) && differs {
-                                if ui.add(widgets::Button::new(tr("Sure?")).tone(theme::WARNING, true)).clicked() {
+                                if ui.add(widgets::Button::new(tr("Sure?")).tone(theme::warning(), true)).clicked() {
                                     go = Some(format!("csetwrite:{mem:04X}:{}", typed.unwrap()));
                                     self.cset_arm = None;
                                 }
@@ -12781,14 +12815,14 @@ impl App {
             let mut go: Option<String> = None;
             let (files, count, busy) = self.laser.ruida.as_ref().map(|r| (r.files.clone(), r.doc_count, r.phase == crate::ruida_link::Phase::Sending)).unwrap_or_default();
             widgets::Dialog::new(tr("Controller Files")).open(&mut open).modeless(self.dialog_at(), egui::Align2::RIGHT_TOP).width(340.0).show(ctx, |ui| {
-                ui.label(RichText::new(tr("Jobs kept on the Ruida, to run from its panel or from here.")).color(theme::TEXT_DIM).size(11.0));
+                ui.label(RichText::new(tr("Jobs kept on the Ruida, to run from its panel or from here.")).color(theme::text_dim()).size(11.0));
                 ui.add_space(4.0);
                 match count {
                     None => {
-                        ui.label(RichText::new(tr("Reading…")).color(theme::TEXT_DIM));
+                        ui.label(RichText::new(tr("Reading…")).color(theme::text_dim()));
                     }
                     Some(0) => {
-                        ui.label(RichText::new(tr("No files on the controller")).color(theme::TEXT_DIM));
+                        ui.label(RichText::new(tr("No files on the controller")).color(theme::text_dim()));
                     }
                     Some(_) => {
                         egui::Grid::new("cfiles").num_columns(3).spacing([10.0, 4.0]).show(ui, |ui| {
@@ -12853,14 +12887,14 @@ impl App {
             let mut reread = false;
             widgets::Dialog::new(tr("GRBL Settings")).open(&mut open).modeless(self.dialog_at(), egui::Align2::RIGHT_TOP).width(420.0).show(ctx, |ui| {
                 if self.grbl_edit.is_empty() {
-                    ui.label(RichText::new(tr("Waiting for the controller's $$…")).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(tr("Waiting for the controller's $$…")).color(theme::text_dim()));
                 }
                 egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
                     egui::Grid::new("grbl").num_columns(4).spacing([8.0, 3.0]).show(ui, |ui| {
                         let live = self.laser.settings().to_vec();
                         for (n, text) in &mut self.grbl_edit {
                             let (name, unit) = crate::laser::setting_name(*n);
-                            ui.label(RichText::new(format!("${n}")).color(theme::TEXT_DIM));
+                            ui.label(RichText::new(format!("${n}")).color(theme::text_dim()));
                             ui.label(name);
                             let r = ui.add(widgets::field(text).desired_width(80.0)).on_hover_text(unit);
                             let now = live.iter().find(|(k, _)| k == n).map(|(_, v)| *v);
@@ -12878,7 +12912,7 @@ impl App {
                     if ui.button(tr("Read again")).clicked() {
                         reread = true;
                     }
-                    ui.label(RichText::new(tr("Written straight to the controller. Note the old value first.")).color(theme::TEXT_DIM).size(11.0));
+                    ui.label(RichText::new(tr("Written straight to the controller. Note the old value first.")).color(theme::text_dim()).size(11.0));
                 });
             });
             if let Some((n, v)) = write {
@@ -12911,13 +12945,13 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.label(if matches!(self.qr_kind, "qr" | "datamatrix") { "Size" } else { "Height" });
                     ui.add(widgets::field(&mut self.qr.1).desired_width(60.0));
-                    ui.label(RichText::new(u).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(u).color(theme::text_dim()));
                     if !matches!(self.qr_kind, "qr" | "datamatrix") {
                         widgets::checkbox(ui, &mut self.bar_text, tr("text under")).on_hover_text("The digits or letters under the bars");
                         ui.add_space(8.0);
                         ui.label(tr("Narrowest bar"));
                         ui.add(widgets::field(&mut self.bar_module).desired_width(50.0));
-                        ui.label(RichText::new(u).color(theme::TEXT_DIM));
+                        ui.label(RichText::new(u).color(theme::text_dim()));
                     }
                 });
                 ui.label(
@@ -12928,7 +12962,7 @@ impl App {
                     } else {
                         "Bars on the current layer (use Fill), with a quiet zone of 10 bars each side. Wider bars scan more easily: 0.3 mm and up on wood."
                     })
-                    .color(theme::TEXT_DIM)
+                    .color(theme::text_dim())
                     .size(11.0),
                 );
                 ui.add_space(8.0);
@@ -12943,7 +12977,7 @@ impl App {
             let mut open = true;
             let mut go: Option<i64> = None; // < 0: undo that many, > 0: redo that many
             widgets::Dialog::new(tr("Undo History")).open(&mut open).modeless(self.dialog_at(), egui::Align2::RIGHT_TOP).width(300.0).show(ctx, |ui| {
-                ui.label(RichText::new(tr("Click a step to go back to just before it; undone steps (dim) come back the same way.")).color(theme::TEXT_DIM).size(11.0));
+                ui.label(RichText::new(tr("Click a step to go back to just before it; undone steps (dim) come back the same way.")).color(theme::text_dim()).size(11.0));
                 ui.add_space(4.0);
                 egui::ScrollArea::vertical().max_height((self.view.height() - 160.0).max(200.0)).stick_to_bottom(true).show(ui, |ui| {
                     let n = self.undo.len();
@@ -12952,9 +12986,9 @@ impl App {
                             go = Some(-((n - i) as i64));
                         }
                     }
-                    ui.label(RichText::new(tr("● now")).color(theme::ACCENT).font(widgets::bold(12.0)));
+                    ui.label(RichText::new(tr("● now")).color(theme::accent()).font(widgets::bold(12.0)));
                     for (j, (_, what)) in self.redo.iter().rev().enumerate() {
-                        if ui.selectable_label(false, RichText::new(format!("{}. {what}", n + j + 1)).color(theme::TEXT_DIM)).on_hover_text("Redo up to this step").clicked() {
+                        if ui.selectable_label(false, RichText::new(format!("{}. {what}", n + j + 1)).color(theme::text_dim())).on_hover_text("Redo up to this step").clicked() {
                             go = Some(j as i64 + 1);
                         }
                     }
@@ -12987,7 +13021,7 @@ impl App {
                     ui.label(tr("Width"));
                     let hint = self.fmt(50.0);
                     ui.add(widgets::field(&mut self.lib_width).hint_text(hint).desired_width(60.0));
-                    ui.label(RichText::new(if self.doc.inches { "in" } else { "mm" }).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(if self.doc.inches { "in" } else { "mm" }).color(theme::text_dim()));
                 });
                 ui.add_space(4.0);
                 if self.lib_tab >= gcarve_core::clipart::CATEGORIES.len() {
@@ -13001,7 +13035,7 @@ impl App {
                         }
                     });
                     if self.art.is_empty() {
-                        ui.label(RichText::new(tr("Nothing saved yet: select shapes, name them, Save the selection.")).color(theme::TEXT_DIM).size(11.0));
+                        ui.label(RichText::new(tr("Nothing saved yet: select shapes, name them, Save the selection.")).color(theme::text_dim()).size(11.0));
                     }
                     egui::ScrollArea::vertical().max_height((self.view.height() - 220.0).max(160.0)).show(ui, |ui| {
                         ui.horizontal_wrapped(|ui| {
@@ -13057,7 +13091,7 @@ impl App {
             let mut open = true;
             let mut text = self.doc.notes.clone();
             widgets::Dialog::new(tr("Notes")).open(&mut open).modeless(self.dialog_at(), egui::Align2::RIGHT_TOP).width(340.0).show(ctx, |ui| {
-                ui.label(RichText::new(tr("Saved with the design: the material, settings that worked, anything.")).color(theme::TEXT_DIM).size(11.0));
+                ui.label(RichText::new(tr("Saved with the design: the material, settings that worked, anything.")).color(theme::text_dim()).size(11.0));
                 ui.add(egui::TextEdit::multiline(&mut text).desired_rows(10).desired_width(f32::INFINITY));
             });
             if text != self.doc.notes {
@@ -13070,16 +13104,16 @@ impl App {
             let mut open = true;
             let mut vars = self.doc.vars.clone();
             widgets::Dialog::new(tr("Variables")).open(&mut open).modeless(self.dialog_at(), egui::Align2::RIGHT_TOP).width(380.0).show(ctx, |ui| {
-                ui.label(RichText::new(tr("Name a size, then type the name in any size box (X, Y, W, H, text height…). Sums and units work: gap * 2 + 1in. Saved with the design.")).color(theme::TEXT_DIM).size(11.0));
+                ui.label(RichText::new(tr("Name a size, then type the name in any size box (X, Y, W, H, text height…). Sums and units work: gap * 2 + 1in. Saved with the design.")).color(theme::text_dim()).size(11.0));
                 let mut gone = None;
                 egui::Grid::new("vars").num_columns(5).spacing([6.0, 6.0]).show(ui, |ui| {
                     for (i, v) in vars.iter_mut().enumerate() {
                         ui.add(widgets::field(&mut v.0).hint_text(tr("name")).desired_width(110.0));
-                        ui.label(RichText::new("=").color(theme::TEXT_DIM));
+                        ui.label(RichText::new("=").color(theme::text_dim()));
                         ui.add(widgets::field(&mut v.1).hint_text("3mm").desired_width(110.0));
                         match self.eval_mm(&v.1.to_lowercase(), 0) {
-                            Some(mm) => ui.label(RichText::new(format!("{} {}", self.fmt(mm), if self.doc.inches { "in" } else { "mm" })).color(theme::TEXT_DIM)),
-                            None => ui.label(RichText::new(tr("not a size")).color(theme::ORANGE)),
+                            Some(mm) => ui.label(RichText::new(format!("{} {}", self.fmt(mm), if self.doc.inches { "in" } else { "mm" })).color(theme::text_dim())),
+                            None => ui.label(RichText::new(tr("not a size")).color(theme::orange())),
                         };
                         if IconButton::new("x").tip("Remove this variable").size(14.0).show(ui).clicked() {
                             gone = Some(i);
@@ -13105,7 +13139,7 @@ impl App {
             let mut list = templates();
             let (mut pick, mut del, mut save) = (None, None, false);
             widgets::Dialog::new(tr("Templates")).open(&mut open).modeless(self.dialog_at(), egui::Align2::RIGHT_TOP).width(320.0).show(ctx, |ui| {
-                ui.label(RichText::new(tr("Start a new design from one: its layers, settings and shapes.")).color(theme::TEXT_DIM).size(11.0));
+                ui.label(RichText::new(tr("Start a new design from one: its layers, settings and shapes.")).color(theme::text_dim()).size(11.0));
                 if ui.button(tr("The coaster (sample)")).clicked() {
                     pick = Some("template:sample".to_string());
                 }
@@ -13148,11 +13182,11 @@ impl App {
             let (name, n) = (name.clone(), lines.len());
             widgets::Dialog::new(tr("Run a G-code File")).open(&mut open).modeless(self.dialog_at(), egui::Align2::RIGHT_TOP).width(320.0).show(ctx, |ui| {
                 ui.label(format!("{name} · {n} lines"));
-                ui.label(RichText::new(tr("Sent as it is: GBurn's start position and Start / End G-code don't apply.")).color(theme::TEXT_DIM).size(11.0));
+                ui.label(RichText::new(tr("Sent as it is: GBurn's start position and Start / End G-code don't apply.")).color(theme::text_dim()).size(11.0));
                 ui.add_space(6.0);
                 go = ui.add_enabled(ok, firer(tr("Start"))).clicked();
                 if !ok {
-                    ui.label(RichText::new(tr("Connect a GRBL laser (Laser tab)")).color(theme::WARNING).size(11.0));
+                    ui.label(RichText::new(tr("Connect a GRBL laser (Laser tab)")).color(theme::warning()).size(11.0));
                 }
             });
             if go {
@@ -13199,17 +13233,17 @@ impl App {
                     for (i, m) in self.cam.marks.iter().enumerate() {
                         if let Some(m) = m {
                             let q = rect.min + vec2(m.x as f32 * k, m.y as f32 * k);
-                            ui.painter().circle(q, 7.0, theme::ORANGE.gamma_multiply(0.85), Stroke::new(1.5, Color32::WHITE));
+                            ui.painter().circle(q, 7.0, theme::orange().gamma_multiply(0.85), Stroke::new(1.5, Color32::WHITE));
                             ui.painter().text(q, egui::Align2::CENTER_CENTER, format!("{}", i + 1), theme::font(10.0), Color32::BLACK);
                         }
                     }
                     ui.label(
                         RichText::new(tr("Click the four points below on the photo, in order (a fifth click starts again). Corners of the bed, or four marks you burnt."))
-                            .color(theme::TEXT_DIM)
+                            .color(theme::text_dim())
                             .size(11.0),
                     );
                 } else {
-                    ui.label(RichText::new(tr("No photo yet.")).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(tr("No photo yet.")).color(theme::text_dim()));
                 }
                 egui::Grid::new("cambed").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
                     for k in 0..4 {
@@ -13217,7 +13251,7 @@ impl App {
                         ui.horizontal(|ui| {
                             ui.add(widgets::field(&mut self.cam.bed[k][0]).desired_width(76.0));
                             ui.add(widgets::field(&mut self.cam.bed[k][1]).desired_width(76.0));
-                            ui.label(RichText::new(if inches { "in X, Y on the bed" } else { "mm X, Y on the bed" }).color(theme::TEXT_DIM).size(11.0));
+                            ui.label(RichText::new(if inches { "in X, Y on the bed" } else { "mm X, Y on the bed" }).color(theme::text_dim()).size(11.0));
                         });
                         ui.end_row();
                     }
@@ -13236,7 +13270,7 @@ impl App {
                         go = Some("camclear");
                     }
                 });
-                ui.label(RichText::new(tr("The marks are kept: with the camera in the same place, a new photo goes straight onto the bed.")).color(theme::TEXT_DIM).size(11.0));
+                ui.label(RichText::new(tr("The marks are kept: with the camera in the same place, a new photo goes straight onto the bed.")).color(theme::text_dim()).size(11.0));
             });
             if let Some(c) = go {
                 self.run(ctx, c);
@@ -13273,7 +13307,7 @@ impl App {
                         }
                     }
                 });
-                ui.label(RichText::new(tr("Live copies: change or move the original and they follow. They burn as real shapes.")).color(theme::TEXT_DIM).size(11.0));
+                ui.label(RichText::new(tr("Live copies: change or move the original and they follow. They burn as real shapes.")).color(theme::text_dim()).size(11.0));
                 ui.add_space(6.0);
                 ui.horizontal_wrapped(|ui| {
                     if ui.add_enabled(!self.sel.is_empty(), egui::Button::new(if editing { "Update" } else { "Make the array" })).clicked() {
@@ -13300,19 +13334,19 @@ impl App {
                     ui.label(tr("Bend"));
                     ui.horizontal(|ui| {
                         ui.add(widgets::field(&mut self.warp.0).desired_width(70.0));
-                        ui.label(RichText::new(tr("° of arc, − sags")).color(theme::TEXT_DIM));
+                        ui.label(RichText::new(tr("° of arc, − sags")).color(theme::text_dim()));
                     });
                     ui.end_row();
                     ui.label(tr("Top width"));
                     ui.horizontal(|ui| {
                         ui.add(widgets::field(&mut self.warp.1).desired_width(70.0));
-                        ui.label(RichText::new(tr("% of the bottom")).color(theme::TEXT_DIM));
+                        ui.label(RichText::new(tr("% of the bottom")).color(theme::text_dim()));
                     });
                     ui.end_row();
                 });
                 ui.add_space(6.0);
                 apply = ui.add_enabled(!self.sel.is_empty(), egui::Button::new(tr("Apply to the selection"))).clicked();
-                ui.label(RichText::new(tr("Text in an arc, labels for tapered cups. Curves become fine lines.")).color(theme::TEXT_DIM).size(11.0));
+                ui.label(RichText::new(tr("Text in an arc, labels for tapered cups. Curves become fine lines.")).color(theme::text_dim()).size(11.0));
             });
             if apply {
                 let c = format!("warp:{},{}", self.warp.0.trim(), self.warp.1.trim().trim_end_matches('%'));
@@ -13326,7 +13360,7 @@ impl App {
             let connected = self.laser.connected();
             let here = self.laser.pos_mm();
             widgets::Dialog::new(tr("Centre Finder")).open(&mut open).modeless(self.dialog_at(), egui::Align2::RIGHT_TOP).width(360.0).show(ctx, |ui| {
-                ui.label(RichText::new(tr("Jog the head (red dot) to three points on the edge of a round part, pressing Here at each.")).color(theme::TEXT_DIM).size(11.0));
+                ui.label(RichText::new(tr("Jog the head (red dot) to three points on the edge of a round part, pressing Here at each.")).color(theme::text_dim()).size(11.0));
                 ui.add_space(6.0);
                 egui::Grid::new("cf").num_columns(3).spacing([10.0, 6.0]).show(ui, |ui| {
                     for k in 0..3 {
@@ -13353,7 +13387,7 @@ impl App {
                             });
                         }
                         None => {
-                            ui.label(RichText::new(tr("The three points are in a line: pick points further apart round the edge")).color(theme::WARNING));
+                            ui.label(RichText::new(tr("The three points are in a line: pick points further apart round the edge")).color(theme::warning()));
                         }
                     }
                 }
@@ -13387,7 +13421,7 @@ impl App {
             });
             let fmt_pt = |app: &App, p: Option<Pt>| p.map_or("not set".to_string(), |p| format!("{}, {}", app.fmt(p.x), app.fmt(p.y)));
             widgets::Dialog::new(tr("Print & Cut")).open(&mut open).modeless(self.dialog_at(), egui::Align2::RIGHT_TOP).width(400.0).show(ctx, |ui| {
-                ui.label(RichText::new(tr("Two marks printed with the design, near opposite corners, line the cut up with the sheet.")).color(theme::TEXT_DIM).size(11.0));
+                ui.label(RichText::new(tr("Two marks printed with the design, near opposite corners, line the cut up with the sheet.")).color(theme::text_dim()).size(11.0));
                 ui.add_space(6.0);
                 egui::Grid::new("pc").num_columns(3).spacing([10.0, 6.0]).show(ui, |ui| {
                     for k in 0..2 {
@@ -13425,7 +13459,7 @@ impl App {
                     let (dd, md) = (geom::dist(d1, d2), geom::dist(m1, m2));
                     ui.label(
                         RichText::new(format!("Marks {} apart in the design, {} on the sheet ({:+.2} %)", self.fmt(dd), self.fmt(md), (md / dd.max(1e-9) - 1.0) * 100.0))
-                            .color(theme::TEXT_DIM)
+                            .color(theme::text_dim())
                             .size(11.0),
                     );
                 }
@@ -13502,7 +13536,7 @@ impl App {
                     ui.label(label);
                     let r = ui.add(widgets::field(if which == 0 { &mut self.offset } else { &mut self.round }).desired_width(70.0));
                     widgets::focus_first(ui, &r);
-                    ui.label(RichText::new(if self.doc.inches { "in" } else { "mm" }).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(if self.doc.inches { "in" } else { "mm" }).color(theme::text_dim()));
                     go |= r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
                 });
                 if which == 0 {
@@ -13581,7 +13615,7 @@ impl App {
             let mut go = false;
             widgets::Dialog::new(tr("Resize Slots")).open(&mut open).modeless(self.dialog_at(), egui::Align2::RIGHT_TOP).width(320.0).show(ctx, |ui| {
                 ui.add(
-                    egui::Label::new(RichText::new(tr("Slots and tabs sized for one material thickness, made right for another (straight, square corners)")).color(theme::TEXT_DIM).size(11.0)).wrap(),
+                    egui::Label::new(RichText::new(tr("Slots and tabs sized for one material thickness, made right for another (straight, square corners)")).color(theme::text_dim()).size(11.0)).wrap(),
                 );
                 egui::Grid::new("slots").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                     for (k, label) in ["Old thickness", "New thickness", "Within ±"].iter().enumerate() {
@@ -13610,7 +13644,7 @@ impl App {
             let mut open = true;
             let mut pick: Option<&str> = None;
             widgets::Dialog::new(tr("Boolean Assistant")).open(&mut open).modeless(self.dialog_at(), egui::Align2::RIGHT_TOP).width(330.0).show(ctx, |ui| {
-                ui.add(egui::Label::new(RichText::new(tr("Each result for the selection (the first picked is “the first”). Click one to keep it.")).color(theme::TEXT_DIM).size(11.0)).wrap());
+                ui.add(egui::Label::new(RichText::new(tr("Each result for the selection (the first picked is “the first”). Click one to keep it.")).color(theme::text_dim()).size(11.0)).wrap());
                 ui.horizontal_wrapped(|ui| {
                     for (name, cmd, cs) in &self.bool_previews.1 {
                         if cs.is_empty() {
@@ -13622,7 +13656,7 @@ impl App {
                     }
                 });
                 if self.bool_previews.1.iter().all(|p| p.2.is_empty()) {
-                    ui.label(RichText::new(tr("Nothing: select closed shapes that overlap")).color(theme::WARNING));
+                    ui.label(RichText::new(tr("Nothing: select closed shapes that overlap")).color(theme::warning()));
                 }
             });
             if let Some(c) = pick {
@@ -13636,7 +13670,7 @@ impl App {
             let mut go = false;
             let focus = self.show_testpat == 1;
             widgets::Dialog::new(if focus { "Focus Test" } else { "Interval Test" }).open(&mut open).modeless(self.dialog_at(), egui::Align2::RIGHT_TOP).width(300.0).show(ctx, |ui| {
-                ui.add(egui::Label::new(RichText::new(tr("Speed and power come from the current layer")).color(theme::TEXT_DIM).size(11.0)).wrap());
+                ui.add(egui::Label::new(RichText::new(tr("Speed and power come from the current layer")).color(theme::text_dim()).size(11.0)).wrap());
                 egui::Grid::new("testpat").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                     if focus {
                         for (k, label) in ["Start Z", "End Z", "Steps"].iter().enumerate() {
@@ -13704,7 +13738,7 @@ impl App {
             let mut open = true;
             let mut go = false;
             widgets::Dialog::new(tr("Bridges")).open(&mut open).modeless(self.dialog_at(), egui::Align2::RIGHT_TOP).width(300.0).show(ctx, |ui| {
-                ui.add(egui::Label::new(RichText::new(tr("Gaps across the selected shapes, so stencil islands stay attached")).color(theme::TEXT_DIM).size(11.0)).wrap());
+                ui.add(egui::Label::new(RichText::new(tr("Gaps across the selected shapes, so stencil islands stay attached")).color(theme::text_dim()).size(11.0)).wrap());
                 egui::Grid::new("bridges").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                     for (k, label) in ["Width", "Every", "Angle °"].iter().enumerate() {
                         ui.label(*label);
@@ -13732,7 +13766,7 @@ impl App {
                     ui.add(widgets::field(&mut self.carray[1]).desired_width(70.0));
                     ui.end_row();
                 });
-                ui.label(RichText::new(tr("Copies go round a point that far below the selection's centre, each turned to face it.")).color(theme::TEXT_DIM).size(11.0));
+                ui.label(RichText::new(tr("Copies go round a point that far below the selection's centre, each turned to face it.")).color(theme::text_dim()).size(11.0));
                 widgets::checkbox(ui, &mut self.copy_count_up, tr("Variable text counts up")).on_hover_text("Each copy's serial number / CSV row is one more than the last (LightBurn's Offset)");
                 ui.add_space(8.0);
                 go = widgets::buttons(ui, &[(tr("Make copies"), true)]).is_some();
@@ -13757,7 +13791,7 @@ impl App {
                 widgets::checkbox(ui, &mut self.along.1, tr("Turn each copy with the path"));
                 ui.label(
                     RichText::new(tr("Select the object and the path: the shape with the longest outline is the path. Copies are spread end to end (evenly round a closed path)."))
-                        .color(theme::TEXT_DIM)
+                        .color(theme::text_dim())
                         .size(11.0),
                 );
                 widgets::checkbox(ui, &mut self.copy_count_up, tr("Variable text counts up")).on_hover_text("Each copy's serial number / CSV row is one more than the last (LightBurn's Offset)");
@@ -13777,7 +13811,7 @@ impl App {
                     RichText::new(
                         "A grid of cells, each on its own layer with the current layer's settings and two values changed. Burn it on the material and read the best cell's settings off its layer.",
                     )
-                    .color(theme::TEXT_DIM)
+                    .color(theme::text_dim())
                     .size(11.0),
                 );
                 ui.add_space(6.0);
@@ -13800,10 +13834,10 @@ impl App {
                     ui.end_row();
                     ui.label(tr("Cell size"));
                     ui.add(widgets::field(&mut self.mtest[6]).desired_width(50.0));
-                    ui.label(RichText::new(if self.doc.inches { "in" } else { "mm" }).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(if self.doc.inches { "in" } else { "mm" }).color(theme::text_dim()));
                     ui.end_row();
                 });
-                ui.label(RichText::new(format!("Cells use the current layer's mode ({}).", mode_name(self.doc.layers[self.layer].mode))).color(theme::TEXT_DIM).size(11.0));
+                ui.label(RichText::new(format!("Cells use the current layer's mode ({}).", mode_name(self.doc.layers[self.layer].mode))).color(theme::text_dim()).size(11.0));
                 ui.add_space(8.0);
                 go = widgets::buttons(ui, &[(tr("Make the grid"), true)]).is_some();
             });
@@ -13819,7 +13853,7 @@ impl App {
                 let r = ui.add(widgets::field(&mut self.mdb_search).hint_text(tr("Search: brand, model, 60w, fiber…")).desired_width(f32::INFINITY));
                 widgets::focus_first(ui, &r);
                 let found = crate::machines::search(&self.mdb_search);
-                ui.label(RichText::new(format!("{} {}", found.len(), tr("machines"))).color(theme::TEXT_DIM).size(11.0));
+                ui.label(RichText::new(format!("{} {}", found.len(), tr("machines"))).color(theme::text_dim()).size(11.0));
                 egui::ScrollArea::vertical().max_height(widgets::list_height(ui, 120.0).min(460.0)).show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0; // rows sit together, each lit on hover
                     let mut last = "";
@@ -13871,13 +13905,13 @@ impl App {
                             String::new()
                         };
                         // a list row: model, then size and watts in columns of their own
-                        let dim = |t: RichText| if m.supported() { t } else { t.color(theme::TEXT_DIM) };
+                        let dim = |t: RichText| if m.supported() { t } else { t.color(theme::text_dim()) };
                         let (star, r) = ui
                             .horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 0.0;
                                 let row_h = ui.text_style_height(&egui::TextStyle::Body) + 20.0; // the row's height (the cell is laid out before the row, so it must match it to sit on its middle)
                                 let (cell, star) = ui.allocate_exact_size(vec2(24.0, row_h), Sense::click());
-                                gcarve_ui::icons::paint(ui, "star", egui::Rect::from_center_size(cell.center(), vec2(14.0, 14.0)), 14.0, if is_fav { theme::ORANGE } else if star.hovered() { theme::TEXT_DIM } else { theme::BORDER_STRONG });
+                                gcarve_ui::icons::paint(ui, "star", egui::Rect::from_center_size(cell.center(), vec2(14.0, 14.0)), 14.0, if is_fav { theme::orange() } else if star.hovered() { theme::text_dim() } else { theme::border_strong() });
                                 let star = star.on_hover_text(if is_fav { "Not a favourite any more" } else { "Favourite: keeps this machine at the top of the list" });
                                 (star, widgets::list_row(ui, false, |ui| {
                             ui.horizontal(|ui| {
@@ -13910,7 +13944,7 @@ impl App {
                 });
                 ui.label(
                     RichText::new(tr("From the makers' published specs: check the work area against your machine. Not listed? Set it up by hand below and Save as a new machine."))
-                        .color(theme::TEXT_DIM)
+                        .color(theme::text_dim())
                         .size(11.0),
                 );
             });
@@ -13925,7 +13959,7 @@ impl App {
             let mut go: Option<String> = None;
             widgets::Dialog::new(tr("Material Library")).open(&mut open).modeless(self.dialog_at(), egui::Align2::RIGHT_TOP).width(420.0).show(ctx, |ui| {
                 if self.presets.is_empty() {
-                    ui.label(RichText::new(tr("Empty. Set a layer up, then Material › Save… in its settings, or import a LightBurn .clb.")).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(tr("Empty. Set a layer up, then Material › Save… in its settings, or import a LightBurn .clb.")).color(theme::text_dim()));
                 }
                 if self.presets.len() > 6 {
                     ui.add(widgets::field(&mut self.mat_search).hint_text(tr("Find a material, thickness or setting…")).desired_width(f32::INFINITY));
@@ -14008,7 +14042,7 @@ impl App {
                     ui.label(tr("Thickness"));
                     ui.horizontal(|ui| {
                         ui.add(widgets::field(&mut self.preset_mat.1).hint_text(tr("3")).desired_width(60.0));
-                        ui.label(RichText::new(tr("mm (empty = any)")).color(theme::TEXT_DIM));
+                        ui.label(RichText::new(tr("mm (empty = any)")).color(theme::text_dim()));
                     });
                     ui.end_row();
                     ui.label(tr("Description"));
@@ -14045,7 +14079,7 @@ impl App {
             let mut open = true;
             let mut go = false;
             widgets::Dialog::new(tr("Trace Picture")).open(&mut open).modeless(self.dialog_at(), egui::Align2::RIGHT_TOP).width(340.0).show(ctx, |ui| {
-                ui.label(RichText::new(tr("Outlines of the dark parts of the selected picture, as shapes on a new Line layer.")).color(theme::TEXT_DIM).size(11.0));
+                ui.label(RichText::new(tr("Outlines of the dark parts of the selected picture, as shapes on a new Line layer.")).color(theme::text_dim()).size(11.0));
                 ui.add_space(6.0);
                 egui::Grid::new("trace").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                     ui.label(tr("Threshold"));
@@ -14066,13 +14100,13 @@ impl App {
                     ui.label(tr("Smooth"));
                     ui.horizontal(|ui| {
                         ui.add(widgets::field(&mut self.trace.3).desired_width(50.0));
-                        ui.label(RichText::new(tr("px (0.5 tight, 2 smooth)")).color(theme::TEXT_DIM));
+                        ui.label(RichText::new(tr("px (0.5 tight, 2 smooth)")).color(theme::text_dim()));
                     });
                     ui.end_row();
                     ui.label(tr("Ignore specks under"));
                     ui.horizontal(|ui| {
                         ui.add(widgets::field(&mut self.trace.4).desired_width(50.0));
-                        ui.label(RichText::new(tr("px²")).color(theme::TEXT_DIM));
+                        ui.label(RichText::new(tr("px²")).color(theme::text_dim()));
                     });
                     ui.end_row();
                 });
@@ -14162,13 +14196,13 @@ impl App {
                             ui.label(tr("Bed width"));
                             ui.horizontal(|ui| {
                                 ui.add(LenBox::new(&mut m.bed[0], 50.0..=3000.0, 10.0, 0, inches).width(120.0));
-                                ui.label(RichText::new(if inches { "in" } else { "mm" }).color(theme::TEXT_DIM));
+                                ui.label(RichText::new(if inches { "in" } else { "mm" }).color(theme::text_dim()));
                             });
                             ui.end_row();
                             ui.label(tr("Bed height"));
                             ui.horizontal(|ui| {
                                 ui.add(LenBox::new(&mut m.bed[1], 50.0..=3000.0, 10.0, 0, inches).width(120.0));
-                                ui.label(RichText::new(if inches { "in" } else { "mm" }).color(theme::TEXT_DIM));
+                                ui.label(RichText::new(if inches { "in" } else { "mm" }).color(theme::text_dim()));
                             });
                             ui.end_row();
                             ui.label(tr("Start from"));
@@ -14203,14 +14237,14 @@ impl App {
                             ui.label(tr("Travel speed"));
                             ui.horizontal(|ui| {
                                 ui.add(widgets::SpinBox::new(&mut m.rapid, 10.0..=2000.0).step(10.0).width(120.0));
-                                ui.label(RichText::new(tr("mm/s (beam off)")).color(theme::TEXT_DIM));
+                                ui.label(RichText::new(tr("mm/s (beam off)")).color(theme::text_dim()));
                             });
                             ui.end_row();
                             ui.label(tr("Acceleration"));
                             ui.horizontal_wrapped(|ui| {
                                 ui.add(widgets::SpinBox::new(&mut m.accel, 100.0..=50000.0).step(100.0).width(120.0));
                                 ui.add(widgets::SpinBox::new(&mut m.accel_fill, 0.0..=50000.0).step(100.0).width(120.0)).on_hover_text("Engraving (fills, pictures); 0 = the same as cutting");
-                                ui.label(RichText::new(tr("mm/s² cut / engrave")).color(theme::TEXT_DIM)).on_hover_text("Used for the time estimate");
+                                ui.label(RichText::new(tr("mm/s² cut / engrave")).color(theme::text_dim())).on_hover_text("Used for the time estimate");
                             });
                             ui.end_row();
                             ui.label(tr("Top speed X / Y"));
@@ -14218,19 +14252,19 @@ impl App {
                                 for v in m.max_xy.iter_mut() {
                                     ui.add(widgets::SpinBox::new(v, 0.0..=5000.0).step(10.0).width(110.0));
                                 }
-                                ui.label(RichText::new(tr("mm/s each axis")).color(theme::TEXT_DIM)).on_hover_text("0 = no limit; used for the time estimate");
+                                ui.label(RichText::new(tr("mm/s each axis")).color(theme::text_dim())).on_hover_text("0 = no limit; used for the time estimate");
                             });
                             ui.end_row();
                             ui.label(tr("Corner slow-down"));
                             ui.horizontal(|ui| {
                                 ui.add(widgets::SpinBox::new(&mut m.corner_dev, 0.0..=1.0).step(0.005).decimals(3).width(110.0));
-                                ui.label(RichText::new(tr("mm, GRBL $11, 0 = off (time estimate)")).color(theme::TEXT_DIM));
+                                ui.label(RichText::new(tr("mm, GRBL $11, 0 = off (time estimate)")).color(theme::text_dim()));
                             });
                             ui.end_row();
                             ui.label(tr("Time estimate ×"));
                             ui.horizontal(|ui| {
                                 ui.add(widgets::SpinBox::new(&mut m.time_factor, 0.1..=10.0).step(0.05).decimals(2).width(120.0));
-                                ui.label(RichText::new(tr("1.2 = jobs take 20 % longer than estimated")).color(theme::TEXT_DIM));
+                                ui.label(RichText::new(tr("1.2 = jobs take 20 % longer than estimated")).color(theme::text_dim()));
                             });
                             ui.end_row();
                         }
@@ -14247,7 +14281,7 @@ impl App {
                             ui.label(tr(""));
                             ui.horizontal_wrapped(|ui| {
                                 ui.add(widgets::SpinBox::new(&mut m.frame_power, 0.0..=5.0).step(0.5).decimals(1).width(80.0));
-                                ui.label(RichText::new(tr("% beam while framing")).color(if m.frame_power > 0.0 { theme::WARNING } else { theme::TEXT_DIM }))
+                                ui.label(RichText::new(tr("% beam while framing")).color(if m.frame_power > 0.0 { theme::warning() } else { theme::text_dim() }))
                                     .on_hover_text("GRBL diodes without a pointer: a faint beam draws the frame (0 = off, the beam stays off)");
                             });
                             ui.end_row();
@@ -14258,11 +14292,11 @@ impl App {
                             ui.end_row();
                             ui.label(tr("Red-dot pointer"));
                             ui.horizontal(|ui| {
-                                ui.label(RichText::new(tr("X")).color(theme::TEXT_DIM));
+                                ui.label(RichText::new(tr("X")).color(theme::text_dim()));
                                 ui.add(LenBox::new(&mut m.pointer_offset[0], -200.0..=200.0, 0.5, 1, inches).width(80.0));
-                                ui.label(RichText::new(tr("Y")).color(theme::TEXT_DIM));
+                                ui.label(RichText::new(tr("Y")).color(theme::text_dim()));
                                 ui.add(LenBox::new(&mut m.pointer_offset[1], -200.0..=200.0, 0.5, 1, inches).width(80.0));
-                                ui.label(RichText::new(if inches { "in from the beam" } else { "mm from the beam" }).color(theme::TEXT_DIM));
+                                ui.label(RichText::new(if inches { "in from the beam" } else { "mm from the beam" }).color(theme::text_dim()));
                             })
                             .response
                             .on_hover_text("A pointer beside the lens: Frame moves the head so the dot traces the design. 0, 0 = no offset");
@@ -14272,7 +14306,7 @@ impl App {
                                 widgets::switch(ui, &mut m.fire, tr(""));
                                 if m.fire {
                                     ui.add(widgets::SpinBox::new(&mut m.fire_power, 0.5..=100.0).step(0.5).decimals(1).width(100.0));
-                                    ui.label(RichText::new(tr("% for ≈ 0.4 s")).color(theme::TEXT_DIM));
+                                    ui.label(RichText::new(tr("% for ≈ 0.4 s")).color(theme::text_dim()));
                                 }
                             });
                             ui.end_row();
@@ -14285,7 +14319,7 @@ impl App {
                                 ui.add(LenBox::new(&mut m.finish[0], 0.0..=3000.0, 10.0, 0, inches).width(80.0));
                                 ui.label(tr("Y"));
                                 ui.add(LenBox::new(&mut m.finish[1], 0.0..=3000.0, 10.0, 0, inches).width(80.0));
-                                ui.label(RichText::new(if inches { "in (GRBL)" } else { "mm (GRBL)" }).color(theme::TEXT_DIM));
+                                ui.label(RichText::new(if inches { "in (GRBL)" } else { "mm (GRBL)" }).color(theme::text_dim()));
                             });
                             ui.end_row();
                         }
@@ -14346,7 +14380,7 @@ impl App {
                                     } else {
                                         "GRBL $30"
                                     })
-                                    .color(theme::TEXT_DIM),
+                                    .color(theme::text_dim()),
                                 );
                             });
                             ui.end_row();
@@ -14429,7 +14463,7 @@ impl App {
                                 }
                                 ui.label(
                                     RichText::new(tr("speed (mm/s) : mm the return lines land off, for GRBL fills and pictures. Engrave a few lines at each speed, measure the step, type it here."))
-                                        .color(theme::TEXT_DIM)
+                                        .color(theme::text_dim())
                                         .size(11.0),
                                 );
                             });
@@ -14467,7 +14501,7 @@ impl App {
                             ui.label(tr("Galvo lens field"));
                             ui.horizontal(|ui| {
                                 ui.add(LenBox::new(&mut m.galvo.field_mm, 10.0..=1000.0, 10.0, 0, inches).width(100.0));
-                                ui.label(RichText::new(if inches { "in" } else { "mm" }).color(theme::TEXT_DIM));
+                                ui.label(RichText::new(if inches { "in" } else { "mm" }).color(theme::text_dim()));
                                 widgets::radio_value(ui, &mut m.galvo.source, gburn_core::galvo::Source::Fiber, tr("Fibre"));
                                 widgets::radio_value(ui, &mut m.galvo.source, gburn_core::galvo::Source::Co2, tr("CO2"));
                                 widgets::radio_value(ui, &mut m.galvo.source, gburn_core::galvo::Source::Uv, tr("UV"));
@@ -14481,7 +14515,7 @@ impl App {
                                 if ui.add(widgets::Button::new(tr("Pick .cor file…"))).clicked() {
                                     self.pending_cmd = Some("cor".into());
                                 }
-                                ui.label(RichText::new(tr(if store::load("cor").is_some() { "loaded" } else { "none" })).color(theme::TEXT_DIM)).on_hover_text("EZCAD's .cor file for your lens");
+                                ui.label(RichText::new(tr(if store::load("cor").is_some() { "loaded" } else { "none" })).color(theme::text_dim())).on_hover_text("EZCAD's .cor file for your lens");
                             });
                             ui.end_row();
                             ui.label("");
@@ -14520,14 +14554,14 @@ impl App {
                                     for x in v.iter_mut() {
                                         ui.add(widgets::SpinBox::new(x, range.clone()).step(step).decimals(3).width(110.0));
                                     }
-                                    ui.label(RichText::new(tr(hint)).color(theme::TEXT_DIM));
+                                    ui.label(RichText::new(tr(hint)).color(theme::text_dim()));
                                 });
                                 ui.end_row();
                             }
                             ui.label(tr("Skew"));
                             ui.horizontal(|ui| {
                                 ui.add(widgets::SpinBox::new(&mut f.skew, -0.5..=0.5).step(0.001).decimals(3).width(110.0));
-                                ui.label(RichText::new(tr("X per Y")).color(theme::TEXT_DIM));
+                                ui.label(RichText::new(tr("X per Y")).color(theme::text_dim()));
                                 if *f != gburn_core::galvo::LensFix::default() && ui.add(widgets::Button::new(tr("Reset"))).clicked() {
                                     *f = Default::default();
                                 }
@@ -14540,10 +14574,10 @@ impl App {
                                 widgets::switch(ui, &mut c.on, tr("")).on_hover_text("Correct for a curved surface: the design is the unrolled surface, centred on the object's top line");
                                 if c.on {
                                     ui.add(LenBox::new(&mut c.diameter, 1.0..=500.0, 1.0, 1, inches).width(80.0)).on_hover_text("The object's diameter");
-                                    ui.label(RichText::new(tr("Ø")).color(theme::TEXT_DIM));
+                                    ui.label(RichText::new(tr("Ø")).color(theme::text_dim()));
                                     ui.add(LenBox::new(&mut c.mirror_mm, 10.0..=1000.0, 1.0, 0, inches).width(80.0))
                                         .on_hover_text("Mirrors to the focal plane: the focus distance plus the lens to the mirrors' centre");
-                                    ui.label(RichText::new(if inches { tr("mirror in") } else { tr("mirror mm") }).color(theme::TEXT_DIM));
+                                    ui.label(RichText::new(if inches { tr("mirror in") } else { tr("mirror mm") }).color(theme::text_dim()));
                                     widgets::checkbox(ui, &mut c.curve_x, tr("curves across X"));
                                     widgets::checkbox(ui, &mut c.concave, tr("inside (concave)"));
                                 }
@@ -14555,7 +14589,7 @@ impl App {
                             ui.horizontal(|ui| {
                                 ui.add(widgets::SpinBox::new(&mut g.travel_speed, 100.0..=10000.0).step(100.0).decimals(0).width(100.0))
                                     .on_hover_text("Jump speed: the mirrors' speed with the beam off");
-                                ui.label(RichText::new(tr("mm/s jumps")).color(theme::TEXT_DIM));
+                                ui.label(RichText::new(tr("mm/s jumps")).color(theme::text_dim()));
                             });
                             ui.end_row();
                             // two rows of two: a wrapped row in the grid ran into the next one
@@ -14569,10 +14603,10 @@ impl App {
                                 ui.label(if k == 0 { tr("Galvo delays") } else { "" });
                                 ui.horizontal(|ui| {
                                     for (v, name, tip) in pair.iter_mut() {
-                                        ui.label(RichText::new(*name).color(theme::TEXT_DIM));
+                                        ui.label(RichText::new(*name).color(theme::text_dim()));
                                         ui.add(widgets::SpinBox::new(*v, 0.0..=2000.0).step(10.0).decimals(0).width(76.0)).on_hover_text(*tip);
                                     }
-                                    ui.label(RichText::new(tr("µs")).color(theme::TEXT_DIM));
+                                    ui.label(RichText::new(tr("µs")).color(theme::text_dim()));
                                 });
                                 ui.end_row();
                             }
@@ -14586,9 +14620,9 @@ impl App {
                                         .on_hover_text("G-code: a chuck on its own A axis, moved in degrees (grblHAL and other 4-axis boards); off = the rotary plugs in for Y");
                                     ui.add(LenBox::new(&mut m.mm_per_rot, 1.0..=10000.0, 1.0, 2, inches).width(100.0))
                                         .on_hover_text("Y travel the controller needs for one full turn (test: jog Y by this and the object should turn once)");
-                                    ui.label(RichText::new(if inches { tr("in/turn, object Ø") } else { tr("mm/turn, object Ø") }).color(theme::TEXT_DIM));
+                                    ui.label(RichText::new(if inches { tr("in/turn, object Ø") } else { tr("mm/turn, object Ø") }).color(theme::text_dim()));
                                     ui.add(LenBox::new(&mut m.diameter, 1.0..=1000.0, 1.0, 1, inches).width(90.0));
-                                    ui.label(RichText::new(if inches { "in" } else { "mm" }).color(theme::TEXT_DIM));
+                                    ui.label(RichText::new(if inches { "in" } else { "mm" }).color(theme::text_dim()));
                                     if ui.add_enabled(idle, egui::Button::new(tr("Test")).small()).on_hover_text("Jog Y one turn's travel, beam off: the object should turn exactly once").clicked() {
                                         pcmd = Some("rotarytest".into());
                                     }
@@ -14601,14 +14635,14 @@ impl App {
                                     for (k, tip) in ["Ø at the design's left end (0 = off)", "Ø at its right end"].iter().enumerate() {
                                         ui.add(LenBox::new(&mut m.taper[k], 0.0..=1000.0, 1.0, 1, inches).width(80.0)).on_hover_text(*tip);
                                     }
-                                    ui.label(RichText::new(if inches { tr("in Ø left / right: a tapered tumbler") } else { tr("mm Ø left / right: a tapered tumbler") }).color(theme::TEXT_DIM));
+                                    ui.label(RichText::new(if inches { tr("in Ø left / right: a tapered tumbler") } else { tr("mm Ø left / right: a tapered tumbler") }).color(theme::text_dim()));
                                 });
                                 ui.end_row();
                                 // the forums' rotary fix by trial and error, done once: burn a square, measure it round the object
                                 ui.label(tr("Check the size"));
                                 ui.horizontal_wrapped(|ui| {
                                     ui.add(LenBox::new(&mut self.rot_check[0], 1.0..=2000.0, 1.0, 2, inches).width(80.0)).on_hover_text("How tall (along the turn) you drew a test square");
-                                    ui.label(RichText::new(tr("drawn, came out")).color(theme::TEXT_DIM));
+                                    ui.label(RichText::new(tr("drawn, came out")).color(theme::text_dim()));
                                     ui.add(LenBox::new(&mut self.rot_check[1], 1.0..=2000.0, 1.0, 2, inches).width(80.0)).on_hover_text("What it measured round the object after burning");
                                     let [drawn, got] = self.rot_check;
                                     if ui.add_enabled((drawn - got).abs() > 0.01, egui::Button::new(tr("Correct"))).on_hover_text("Changes mm per turn (A axis: the diameter) so the next burn comes out the drawn size").clicked() {
@@ -14659,7 +14693,7 @@ impl App {
                         ui.add_space(4.0);
                         ui.label(
                             RichText::new(tr("M4 scales power with speed through corners (GRBL laser mode, $32=1). Pick M3 only if your controller has no laser mode."))
-                                .color(theme::TEXT_DIM)
+                                .color(theme::text_dim())
                                 .size(11.0),
                         );
                     }
@@ -14668,7 +14702,7 @@ impl App {
                             RichText::new(tr(
                                 "Current position: jog the head to where the design's job origin should be, then Start. The job's G-code sets that point with G92 and clears it at the end.",
                             ))
-                            .color(theme::WARNING)
+                            .color(theme::warning())
                             .size(11.0),
                         );
                     }
@@ -14681,7 +14715,7 @@ impl App {
                             ),
                             None => "No user origin yet: connect, jog to the spot and press Set origin in the Laser panel, or right-click a spot on the canvas.".into(),
                         };
-                        ui.label(RichText::new(text).color(theme::WARNING).size(11.0));
+                        ui.label(RichText::new(text).color(theme::warning()).size(11.0));
                     }
                 });
                 });
@@ -14704,7 +14738,7 @@ impl App {
                 // four short pages instead of one long scrolling list (owner, 2026-11-14: "needs tabs for sections")
                 ui.horizontal(|ui| {
                     for (k, name) in ["General", "Mouse", "Design", "Laser"].into_iter().enumerate() {
-                        if widgets::tab(ui, self.prefs_tab == k as u8, tr(name), theme::ACCENT).clicked() {
+                        if widgets::tab(ui, self.prefs_tab == k as u8, tr(name), theme::accent()).clicked() {
                             self.prefs_tab = k as u8;
                         }
                     }
@@ -14723,6 +14757,14 @@ impl App {
                             }
                         }
                     });
+                });
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(tr("Appearance")).strong());
+                    for (k, name) in LOOKS.iter().enumerate() {
+                        if widgets::radio(ui, theme::look() as usize == k, tr(name)).clicked() {
+                            run = Some(format!("look:{k}"));
+                        }
+                    }
                 });
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(tr("Interface size")).strong());
@@ -14745,7 +14787,7 @@ impl App {
                     if ui.add(LenBox::new(&mut self.nudge_mm, 0.01..=100.0, 0.1, 2, self.doc.inches).width(90.0)).changed() {
                         store::save("nudge", &self.nudge_mm.to_string());
                     }
-                    ui.label(RichText::new(if self.doc.inches { tr("in (⇧ × 10)") } else { tr("mm (⇧ × 10)") }).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(if self.doc.inches { tr("in (⇧ × 10)") } else { tr("mm (⇧ × 10)") }).color(theme::text_dim()));
                 });
                 widgets::checkbox(ui, &mut p.beginner, tr("Beginner mode (only the basic cut settings)"));
                 let mut send = !p.no_reports;
@@ -14776,7 +14818,7 @@ impl App {
                     if widgets::radio(ui, self.nav == i as u8, tr(name)).clicked() {
                         run = Some(format!("nav:{i}"));
                     }
-                    ui.add(egui::Label::new(RichText::new(tr(what)).color(theme::TEXT_DIM).small()).wrap());
+                    ui.add(egui::Label::new(RichText::new(tr(what)).color(theme::text_dim()).small()).wrap());
                 }
                 let mut inv = self.zoom_invert;
                 if widgets::checkbox(ui, &mut inv, tr("Reverse the wheel's zoom")).changed() {
@@ -14818,10 +14860,10 @@ impl App {
                         store::save("gridmm", &self.grid_mm.to_string());
                     }
                     if !auto {
-                        ui.label(RichText::new(if self.doc.inches { "in" } else { "mm" }).color(theme::TEXT_DIM));
+                        ui.label(RichText::new(if self.doc.inches { "in" } else { "mm" }).color(theme::text_dim()));
                     }
                 });
-                ui.add(egui::Label::new(RichText::new(tr("Guides: drag out of a ruler; drag one back onto the ruler to remove it. They snap.")).color(theme::TEXT_DIM).small()).wrap());
+                ui.add(egui::Label::new(RichText::new(tr("Guides: drag out of a ruler; drag one back onto the ruler to remove it. They snap.")).color(theme::text_dim()).small()).wrap());
                 let mut ij = self.import_join;
                 if widgets::checkbox(ui, &mut ij, tr("Join loose ends on import (within 0.05 mm)")).on_hover_text("Outlines drawn as separate lines (CAD files) become one closed shape").changed() {
                     self.import_join = ij;
@@ -14906,7 +14948,7 @@ impl App {
                     });
                 });
                 if self.key_search.is_empty() && self.keymap.is_empty() {
-                    ui.label(RichText::new(tr("Type to find a command, then Set and press its key.")).color(theme::TEXT_DIM).small());
+                    ui.label(RichText::new(tr("Type to find a command, then Set and press its key.")).color(theme::text_dim()).small());
                 }
                 if let Some(id) = clear {
                     self.keymap.retain(|(_, c)| *c != id);
@@ -14917,7 +14959,7 @@ impl App {
                     egui::Grid::new("keys").num_columns(2).spacing([24.0, 4.0]).show(ui, |ui| {
                         for d in TOOLS {
                             ui.label(d.name);
-                            ui.label(RichText::new(theme::keys(d.key)).color(theme::TEXT_DIM));
+                            ui.label(RichText::new(theme::keys(d.key)).color(theme::text_dim()));
                             ui.end_row();
                         }
                         for (n, k) in [
@@ -14938,7 +14980,7 @@ impl App {
                             ("Cancel", "Esc"),
                         ] {
                             ui.label(n);
-                            ui.label(RichText::new(theme::keys(k)).color(theme::TEXT_DIM));
+                            ui.label(RichText::new(theme::keys(k)).color(theme::text_dim()));
                             ui.end_row();
                         }
                     });
@@ -14953,7 +14995,7 @@ impl App {
             let mut open = true;
             widgets::Dialog::new(tr("About GBurn")).open(&mut open).width(340.0).show(ctx, |ui| {
                 ui.label(format!("GBurn {} — laser design and control in the browser and on the desktop.", env!("CARGO_PKG_VERSION")));
-                ui.label(RichText::new(tr("A sister app of GCarve (gcarve.app) and GSketch (gsketch.app).")).color(theme::TEXT_DIM));
+                ui.label(RichText::new(tr("A sister app of GCarve (gcarve.app) and GSketch (gsketch.app).")).color(theme::text_dim()));
             });
             self.show_about = open;
         }
@@ -17638,11 +17680,11 @@ fn speed_name(v: f64) -> String {
 fn origin_picker(ui: &mut egui::Ui, o: &mut u8) -> bool {
     let (r, resp) = ui.allocate_exact_size(vec2(48.0, 48.0), Sense::click());
     let p = ui.painter();
-    p.rect(r, 4.0, theme::FIELD, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
+    p.rect(r, 4.0, theme::field(), Stroke::new(1.0, theme::border()), egui::StrokeKind::Inside);
     let at = |k: usize| pos2(r.left() + 8.0 + (k % 3) as f32 * 16.0, r.bottom() - 8.0 - (k / 3) as f32 * 16.0);
     for k in 0..9 {
         let on = k == *o as usize % 9;
-        p.circle(at(k), if on { 5.0 } else { 3.0 }, if on { theme::ORANGE } else { theme::TEXT_DIM }, Stroke::NONE);
+        p.circle(at(k), if on { 5.0 } else { 3.0 }, if on { theme::orange() } else { theme::text_dim() }, Stroke::NONE);
     }
     if resp.clicked() {
         if let Some(m) = resp.interact_pointer_pos() {
@@ -18013,6 +18055,7 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
         crate::i18n::fonts(&ctx, &self.lang);
         gcarve_ui::cloud::set_reports(!self.prefs.no_reports); // Settings › Send problem reports (any change, an import)
+        theme::follow_system(&ctx); // Settings › Appearance › Match the system: follows the computer when it changes
         let zoom = self.ui_scale as f32 / 100.0;
         if (ctx.zoom_factor() - zoom).abs() > 0.001 {
             ctx.set_zoom_factor(zoom);
@@ -18154,7 +18197,7 @@ impl App {
 }
 
 /// store keys that File › Export Settings carries (machines, materials, templates, the galvo lens file, snap, units)
-const SETTINGS_KEYS: [&str; 25] = [
+const SETTINGS_KEYS: [&str; 26] = [
     "machinefavs",
     "lang",
     "machine",
@@ -18171,6 +18214,7 @@ const SETTINGS_KEYS: [&str; 25] = [
     "art",
     "nav",
     "uiscale",
+    "look",
     "zoominvert",
     "gridshow",
     "gridmm",

@@ -1182,3 +1182,9 @@ Add a variable	변수 추가
 Favourites	즐겨찾기
 Download a Copy (.gburn)…	사본 다운로드 (.gburn)…
 Remove the layer	레이어 제거
+Appearance	모양
+Dark	다크
+Light	라이트
+Match the system	시스템 설정에 맞춤
+Machine type	장비 종류
+Firmware	펌웨어

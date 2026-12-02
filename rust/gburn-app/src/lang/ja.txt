@@ -1182,3 +1182,9 @@ Add a variable	変数を追加
 Favourites	お気に入り
 Download a Copy (.gburn)…	コピーをダウンロード (.gburn)…
 Remove the layer	レイヤーを削除
+Appearance	見た目
+Dark	ダーク
+Light	ライト
+Match the system	システムに合わせる
+Machine type	マシンの種類
+Firmware	ファームウェア
