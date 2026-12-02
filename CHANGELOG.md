@@ -2,6 +2,10 @@
 
 Every GBurn release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gburn/releases).
 
+## 0.4.17
+
+- **Update checks every hour.** GBurn now looks for a new version every hour while it stays open, not only when it starts, so the Update ready button shows up without a restart.
+
 ## 0.4.16
 
 - **A light look.** Settings › General › Appearance has Dark, Light and Match the system. The panels, bed and grid follow it; dark stays the default.

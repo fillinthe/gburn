@@ -469,6 +469,8 @@ fn new_layer(k: usize, galvo: bool) -> gburn_core::Layer {
 }
 
 /// `l` gets every cut setting of `from`, keeping what makes it this layer (name, colour, output, shown, sub-layers)
+/// seconds between update checks while the app stays open
+const UPDATE_CHECK_EVERY: f64 = 3600.0;
 const UI_SCALES: [u32; 5] = [90, 100, 115, 130, 150];
 /// Settings › Appearance (gcarve-ui's `theme::Look` order; the same three choices in every G app)
 const LOOKS: [&str; 3] = ["Dark", "Light", "Match the system"];
@@ -703,6 +705,8 @@ pub struct App {
     /// Machine Settings › Home when connecting: when to send it (the controller needs a moment after the link opens)
     home_at: Option<f64>,
     t_last: f64,
+    /// when to ask GitHub for a newer version again (the first check is at start-up; the app can stay open for days)
+    update_check_at: f64,
     changed_at: Option<f64>,
     /// the last edit's time: the job strip re-plans once edits pause (big designs plan in ½ s on the web)
     edited_at: f64,
@@ -1509,6 +1513,7 @@ impl App {
             light_probe: None,
             home_at: None,
             t_last: 0.0,
+            update_check_at: UPDATE_CHECK_EVERY,
             changed_at: None,
             edited_at: f64::NEG_INFINITY,
             restore: None,
@@ -7135,6 +7140,15 @@ impl App {
             } else {
                 self.pending_cmd = Some("quit".into());
             }
+        }
+        // check again every hour while GBurn stays open (a Mac's close button only hides it), until a newer one is known
+        if !quiet && !cfg!(target_arch = "wasm32") && gcarve_ui::help::available().is_none() {
+            let t = now(ctx);
+            if t >= self.update_check_at {
+                self.update_check_at = t + UPDATE_CHECK_EVERY;
+                gcarve_ui::help::check(ctx);
+            }
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64((self.update_check_at - t).max(1.0))); // wakes an idle window for it
         }
         if let Some(m) = self.help.ui(ctx, &mut self.cloud, quiet) {
             self.status = m;
