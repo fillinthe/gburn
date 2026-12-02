@@ -14289,8 +14289,39 @@ impl App {
                             });
                             ui.end_row();
                         }
+                        if self.machine_tab == 3 {
+                            // the kind of machine = the device (kept with a saved machine): Ruida and the rest weren't in the firmware list
+                            // below, so a Ruida owner took GBurn for G-code only (a makerspace, 2026-12-02)
+                            let kinds: &[(&str, &str)] = &[
+                                ("", "G-code laser (GRBL, Marlin, xTool…)"),
+                                (RUIDA_USB, "Ruida over USB (most CO2 lasers)"),
+                                (RUIDA, "Ruida over the network"),
+                                #[cfg(not(target_arch = "wasm32"))]
+                                (GALVO, "Fibre galvo over USB (EZCAD2)"),
+                                #[cfg(not(target_arch = "wasm32"))]
+                                (K40, "K40 over USB (M2 / M3 Nano)"),
+                            ];
+                            let now = kinds.iter().position(|k| k.0 == self.device).unwrap_or(0);
+                            ui.label(tr("Machine type"));
+                            ui.add_enabled_ui(!self.laser.connected(), |ui| {
+                                widgets::combo_box("machinekind")
+                                    .selected_text(kinds[now].1)
+                                    .width(300.0)
+                                    .show_ui(ui, |ui| {
+                                        for (k, (dev, name)) in kinds.iter().enumerate() {
+                                            if ui.selectable_label(k == now, *name).clicked() && k != now {
+                                                // a G-code laser's device is its port: the simulator until one is picked in the Laser tab
+                                                self.device = if dev.is_empty() { "Simulated laser".into() } else { dev.to_string() };
+                                            }
+                                        }
+                                    })
+                                    .response
+                                    .on_hover_text("What kind of controller the laser has: this page then shows its settings, and Connect uses it. A G-code laser's USB port is picked in the Laser tab. Disconnect to change it");
+                            });
+                            ui.end_row();
+                        }
                         if self.machine_tab == 3 && gcode_rows {
-                            ui.label(tr("Controller"));
+                            ui.label(tr("Firmware"));
                             widgets::combo_box("controller")
                                 .selected_text(CONTROLLERS[(m.controller as usize).min(CONTROLLERS.len() - 1)])
                                 .width(220.0)

@@ -2,6 +2,10 @@
 
 Every GBurn release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gburn/releases).
 
+## 0.4.15
+
+- **Machine type in Machine Settings › Controller.** The page now starts with a Machine type list (G-code laser, Ruida over USB or the network, fibre galvo, K40), so a Ruida or galvo owner can set the machine there. The list of G-code firmwares below it is now called Firmware. Thanks to the makerspace that asked for it.
+
 ## 0.4.14
 
 - **Ruida lasers now cut in every direction.** On some Ruida controllers only horizontal lines were cut and everything else ran with the laser off. GBurn now writes the layer's work mode the way RDWorks does. Thanks to the makerspace that tracked it down and tested the fix on their machine.
