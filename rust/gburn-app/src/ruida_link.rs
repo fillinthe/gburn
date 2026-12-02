@@ -244,6 +244,10 @@ impl Datagram for Ws {
 #[cfg(target_arch = "wasm32")]
 impl Drop for Ws {
     fn drop(&mut self) {
+        // unhook first: close() fires error / close events (Firefox: always while connecting), and the closures
+        // go with self — a late event then hit a freed closure ("closure invoked … after being dropped", 2026-11-28)
+        self.sock.set_onmessage(None);
+        self.sock.set_onerror(None);
         let _ = self.sock.close();
     }
 }

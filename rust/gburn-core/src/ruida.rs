@@ -330,7 +330,9 @@ pub fn rd_commands(doc: &Document, plan: &Plan, o: &RdOptions) -> Vec<u8> {
         j.cmd(&[&[0xC6, 0x42, part], &power14(b2)]); // max power 2
         let color = (l.color[2] as i64) << 16 | (l.color[1] as i64) << 8 | l.color[0] as i64; // BGR
         j.cmd(&[&[0xCA, 0x06, part], &encode35(color)]);
-        j.cmd(&[&[0xCA, 0x41, part, 0x02]]); // work mode (as LightBurn writes it)
+        // work mode 0 = vector, as RDWorks writes it. LightBurn's Thunder files write 02 here and CA 01 01 below, which some
+        // Ruidas take as horizontal raster: only cuts along X fired (Sabko 1310 report, 2026-12-02, confirmed on the machine)
+        j.cmd(&[&[0xCA, 0x41, part, 0x00]]);
         if let Some([bx0, by0, bx1, by1]) = layer_bounds(plan, o, *li) {
             let (bx0, by0, bx1, by1) = (bx0 - origin.0, by0 - origin.1, bx1 - origin.0, by1 - origin.1);
             j.part_coord(&[0xE7, 0x52], part, bx0, by0);
@@ -366,7 +368,7 @@ pub fn rd_commands(doc: &Document, plan: &Plan, o: &RdOptions) -> Vec<u8> {
         let li = &run[0].layer;
         let part = layers.iter().position(|l| l == li).unwrap_or(0);
         let l = &doc.layers[*li];
-        j.cmd(&[&[0xCA, 0x01, 0x01]]); // work mode 1 (vector)
+        j.cmd(&[&[0xCA, 0x01, 0x00]]); // work mode 0 (vector; see CA 41 above)
         j.cmd(&[&[0xCA, 0x02, part_no(part)]]); // layer number
         j.cmd(&[&[0xCA, 0x01, 0x30]]); // laser 2 offset off
         j.cmd(&[&[0xCA, 0x01, 0x10]]); // laser device 0
@@ -808,6 +810,10 @@ mod tests {
         assert_eq!(*u.last().unwrap(), 0xD7);
         let (moves, sum_ok) = rd_decode(&u);
         assert!(sum_ok);
+        // vector work mode everywhere: CA 01 01 / CA 41 n 02 made a Sabko's Ruida fire only along X (2026-12-02)
+        let cmds = split_commands(&u);
+        assert!(cmds.iter().any(|c| *c == [0xCA, 0x01, 0x00]) && !cmds.iter().any(|c| *c == [0xCA, 0x01, 0x01]));
+        assert!(cmds.iter().filter(|c| c.len() == 4 && c[..2] == [0xCA, 0x41]).all(|c| c[3] == 0x00));
         let cuts = moves.iter().filter(|m| m.cut).count();
         let expect: usize = p.strokes.iter().map(|s| s.pts.len() - 1).sum();
         assert_eq!(cuts, expect);

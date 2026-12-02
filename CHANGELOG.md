@@ -2,6 +2,11 @@
 
 Every GBurn release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gburn/releases).
 
+## 0.4.14
+
+- **Ruida lasers now cut in every direction.** On some Ruida controllers only horizontal lines were cut and everything else ran with the laser off. GBurn now writes the layer's work mode the way RDWorks does. Thanks to the makerspace that tracked it down and tested the fix on their machine.
+- The web app no longer hits an error when a GBurn Link connection closes while it is still opening (Firefox).
+
 ## 0.4.13
 
 - **Export says which G-code it writes.** The Export button and File › Export name your controller (for example GRBL, grblHAL or FluidNC); if no machine is chosen, the saved message tells you where to pick one.
