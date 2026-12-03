@@ -1056,13 +1056,13 @@ Select closed shapes, Draw › Turn Shapes into a Picture: they become a picture
 Engrave a relief (3D) on a fibre laser	Grabar un relieve (3D) con un láser de fibra
 Put a greyscale picture on an Image layer, Image mode › 3D slices, and Passes = the number of depth levels (10–30). Each pass burns everything darker than its level, so the darkest parts get every pass and go deepest.	Pon una imagen en escala de grises en una capa de Imagen, Modo de imagen › Cortes 3D, y Pasadas = el número de niveles de profundidad (10–30). Cada pasada graba todo lo más oscuro que su nivel, así las partes más oscuras reciben todas las pasadas y quedan más hondas.
 Cut, score or engrave	Cortar, marcar o grabar
-Each layer has a mode: Line follows the outline (cut or score), Fill scans the inside (engrave). Click a layer to draw on it, or to move the selected shapes onto it.	Cada capa tiene un modo: Línea sigue el contorno (cortar o marcar), Relleno barre el interior (grabar). Haz clic en una capa para dibujar en ella o para mover allí las formas seleccionadas.
+Each layer has a mode: Line follows the outline (cut or score), Fill scans the inside (engrave). Click a layer to work on it. The arrow on its row lists its groups and shapes: drag one onto another layer to move it there.	Cada capa tiene un modo: Línea sigue el contorno (cortar o marcar), Relleno recorre el interior (grabar). Haz clic en una capa para trabajar en ella. La flecha de su fila muestra sus grupos y formas: arrastra uno a otra capa para moverlo allí.
 Set speed and power	Fijar velocidad y potencia
 The Layer settings in the panel: speed in mm/s, power in % of the machine's maximum, passes, and for Fill the line interval (DPI) and scan angle. Changes apply at once; ⌘Z undoes them.	Los ajustes de capa del panel: velocidad en mm/s, potencia en % del máximo de la máquina, pasadas y, para Relleno, el intervalo de línea (DPI) y el ángulo de barrido. Los cambios se aplican al momento; ⌘Z los deshace.
 Show, hide or skip a layer	Mostrar, ocultar u omitir una capa
 On the layer's row: the eye shows or hides it in the design (hidden shapes can't be picked); the switch is Output: on = sent to the laser, off = designed only. Both are in the layer settings too.	En la fila de la capa: el ojo la muestra u oculta en el diseño (las formas ocultas no se pueden elegir); el interruptor es la salida: activado = se envía al láser, desactivado = solo diseño. Ambos están también en los ajustes de capa.
 Edit every layer setting in one window	Editar todos los ajustes de capa en una ventana
-Double-click a layer, or Laser › Cut Settings Editor.	Doble clic en una capa, o Láser › Editor de ajustes de corte.
+The settings button on the layer's row, or Laser › Cut Settings Editor.	El botón de ajustes en la fila de la capa, o Láser › Editor de ajustes de corte.
 See the kerf	Ver el kerf
 A Line layer with a kerf shows the offset outline dashed on the canvas: what the beam's centre will follow.	Una capa de Línea con kerf muestra el contorno desplazado en discontinuo en el lienzo: lo que seguirá el centro del haz.
 Kerf, tabs and cut order	Kerf, pestañas y orden de corte
@@ -1220,3 +1220,7 @@ Cardboard, paper	Cartón, papel
 Slate, painted tile	Pizarra, azulejo pintado
 Anodised aluminium	Aluminio anodizado
 Glass, mirror, acrylic	Vidrio, espejo, acrílico
+Nothing on this layer yet	Aún no hay nada en esta capa
+Aligning to: the Shape Picked First	Alineando con: la primera forma elegida
+Aligning to: the Bed	Alineando con: la mesa
+Reset Layout	Restablecer la disposición

@@ -1056,13 +1056,13 @@ Select closed shapes, Draw › Turn Shapes into a Picture: they become a picture
 Engrave a relief (3D) on a fibre laser	Graver un relief (3D) au laser fibre
 Put a greyscale picture on an Image layer, Image mode › 3D slices, and Passes = the number of depth levels (10–30). Each pass burns everything darker than its level, so the darkest parts get every pass and go deepest.	Mettez une image en niveaux de gris sur un calque Image, Mode image › Tranches 3D, et Passes = le nombre de niveaux de profondeur (10–30). Chaque passe grave tout ce qui est plus sombre que son niveau : les parties les plus sombres reçoivent toutes les passes et vont le plus profond.
 Cut, score or engrave	Couper, marquer ou graver
-Each layer has a mode: Line follows the outline (cut or score), Fill scans the inside (engrave). Click a layer to draw on it, or to move the selected shapes onto it.	Chaque calque a un mode : Ligne suit le contour (couper ou marquer), Remplissage balaie l'intérieur (graver). Cliquez un calque pour dessiner dessus, ou pour y déplacer les formes sélectionnées.
+Each layer has a mode: Line follows the outline (cut or score), Fill scans the inside (engrave). Click a layer to work on it. The arrow on its row lists its groups and shapes: drag one onto another layer to move it there.	Chaque calque a un mode : Ligne suit le contour (couper ou marquer), Remplissage balaie l’intérieur (graver). Cliquez sur un calque pour y travailler. La flèche de sa ligne liste ses groupes et ses formes : faites-en glisser un sur un autre calque pour l’y déplacer.
 Set speed and power	Régler la vitesse et la puissance
 The Layer settings in the panel: speed in mm/s, power in % of the machine's maximum, passes, and for Fill the line interval (DPI) and scan angle. Changes apply at once; ⌘Z undoes them.	Les réglages du calque dans le panneau : vitesse en mm/s, puissance en % du maximum de la machine, passes, et pour Remplissage l'intervalle de ligne (DPI) et l'angle de balayage. Les changements s'appliquent aussitôt ; ⌘Z les annule.
 Show, hide or skip a layer	Afficher, masquer ou ignorer un calque
 On the layer's row: the eye shows or hides it in the design (hidden shapes can't be picked); the switch is Output: on = sent to the laser, off = designed only. Both are in the layer settings too.	Sur la ligne du calque : l'œil l'affiche ou le masque dans le design (les formes masquées ne peuvent pas être choisies) ; l'interrupteur est Sortie : activé = envoyé au laser, désactivé = dessin seulement. Les deux sont aussi dans les réglages du calque.
 Edit every layer setting in one window	Modifier tous les réglages des calques dans une fenêtre
-Double-click a layer, or Laser › Cut Settings Editor.	Double-cliquez un calque, ou Laser › Éditeur de réglages de coupe.
+The settings button on the layer's row, or Laser › Cut Settings Editor.	Le bouton de réglages sur la ligne du calque, ou Laser › Éditeur des réglages de coupe.
 See the kerf	Voir le kerf
 A Line layer with a kerf shows the offset outline dashed on the canvas: what the beam's centre will follow.	Un calque Ligne avec un kerf affiche le contour décalé en pointillés sur le canevas : ce que suivra le centre du faisceau.
 Kerf, tabs and cut order	Kerf, attaches et ordre de coupe
@@ -1220,3 +1220,7 @@ Cardboard, paper	Carton, papier
 Slate, painted tile	Ardoise, carreau peint
 Anodised aluminium	Aluminium anodisé
 Glass, mirror, acrylic	Verre, miroir, acrylique
+Nothing on this layer yet	Rien sur ce calque pour l’instant
+Aligning to: the Shape Picked First	Alignement sur : la première forme choisie
+Aligning to: the Bed	Alignement sur : le plateau
+Reset Layout	Réinitialiser la disposition

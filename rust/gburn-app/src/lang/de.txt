@@ -1056,13 +1056,13 @@ Select closed shapes, Draw › Turn Shapes into a Picture: they become a picture
 Engrave a relief (3D) on a fibre laser	Ein Relief (3D) mit einem Faserlaser gravieren
 Put a greyscale picture on an Image layer, Image mode › 3D slices, and Passes = the number of depth levels (10–30). Each pass burns everything darker than its level, so the darkest parts get every pass and go deepest.	Ein Graustufenbild auf eine Bild-Ebene legen, Bildmodus › 3D-Schichten, und Durchgänge = Anzahl der Tiefenstufen (10–30). Jeder Durchgang brennt alles, was dunkler als seine Stufe ist, sodass die dunkelsten Teile jeden Durchgang bekommen und am tiefsten werden.
 Cut, score or engrave	Schneiden, ritzen oder gravieren
-Each layer has a mode: Line follows the outline (cut or score), Fill scans the inside (engrave). Click a layer to draw on it, or to move the selected shapes onto it.	Jede Ebene hat einen Modus: Linie folgt der Kontur (schneiden oder ritzen), Füllen scannt die Innenfläche (gravieren). Eine Ebene anklicken, um darauf zu zeichnen oder die gewählten Formen darauf zu verschieben.
+Each layer has a mode: Line follows the outline (cut or score), Fill scans the inside (engrave). Click a layer to work on it. The arrow on its row lists its groups and shapes: drag one onto another layer to move it there.	Jede Ebene hat einen Modus: Linie folgt der Kontur (schneiden oder ritzen), Füllen fährt das Innere ab (gravieren). Auf eine Ebene klicken, um auf ihr zu arbeiten. Der Pfeil in ihrer Zeile listet ihre Gruppen und Formen: eine auf eine andere Ebene ziehen, um sie dorthin zu verschieben.
 Set speed and power	Geschwindigkeit und Leistung einstellen
 The Layer settings in the panel: speed in mm/s, power in % of the machine's maximum, passes, and for Fill the line interval (DPI) and scan angle. Changes apply at once; ⌘Z undoes them.	Die Ebeneneinstellungen im Bereich: Tempo in mm/s, Leistung in % des Maschinenmaximums, Durchgänge und bei Füllen Zeilenabstand (DPI) und Scanwinkel. Änderungen gelten sofort; ⌘Z macht sie rückgängig.
 Show, hide or skip a layer	Eine Ebene zeigen, ausblenden oder auslassen
 On the layer's row: the eye shows or hides it in the design (hidden shapes can't be picked); the switch is Output: on = sent to the laser, off = designed only. Both are in the layer settings too.	In der Zeile der Ebene: das Auge zeigt oder verbirgt sie im Entwurf (ausgeblendete Formen können nicht gewählt werden); der Schalter ist Ausgabe: an = an den Laser gesendet, aus = nur entworfen. Beides steht auch in den Ebeneneinstellungen.
 Edit every layer setting in one window	Alle Ebeneneinstellungen in einem Fenster bearbeiten
-Double-click a layer, or Laser › Cut Settings Editor.	Doppelklick auf eine Ebene oder Laser › Schnitteinstellungen.
+The settings button on the layer's row, or Laser › Cut Settings Editor.	Die Einstellungs-Schaltfläche in der Zeile der Ebene, oder Laser › Schnitteinstellungen-Editor.
 See the kerf	Die Schnittfuge sehen
 A Line layer with a kerf shows the offset outline dashed on the canvas: what the beam's centre will follow.	Eine Linie-Ebene mit Schnittfuge zeigt die versetzte Kontur gestrichelt auf der Zeichenfläche: was die Strahlmitte abfahren wird.
 Kerf, tabs and cut order	Schnittfuge, Haltestege und Schnittreihenfolge
@@ -1220,3 +1220,7 @@ Cardboard, paper	Karton, Papier
 Slate, painted tile	Schiefer, lackierte Fliese
 Anodised aluminium	Eloxiertes Aluminium
 Glass, mirror, acrylic	Glas, Spiegel, Acryl
+Nothing on this layer yet	Noch nichts auf dieser Ebene
+Aligning to: the Shape Picked First	Ausrichten an: der zuerst gewählten Form
+Aligning to: the Bed	Ausrichten an: dem Bett
+Reset Layout	Layout zurücksetzen

@@ -1056,13 +1056,13 @@ Select closed shapes, Draw › Turn Shapes into a Picture: they become a picture
 Engrave a relief (3D) on a fibre laser	Incidere un rilievo (3D) con un laser a fibra
 Put a greyscale picture on an Image layer, Image mode › 3D slices, and Passes = the number of depth levels (10–30). Each pass burns everything darker than its level, so the darkest parts get every pass and go deepest.	Metti un'immagine in scala di grigi su un livello Immagine, Modalità immagine › Fette 3D, e Passate = il numero di livelli di profondità (10–30). Ogni passata incide tutto ciò che è più scuro del suo livello, così le parti più scure ricevono ogni passata e vanno più in profondità.
 Cut, score or engrave	Tagliare, segnare o incidere
-Each layer has a mode: Line follows the outline (cut or score), Fill scans the inside (engrave). Click a layer to draw on it, or to move the selected shapes onto it.	Ogni livello ha una modalità: Linea segue il contorno (taglio o segnatura), Riempimento scansiona l'interno (incisione). Fai clic su un livello per disegnarci sopra o per spostarci le forme selezionate.
+Each layer has a mode: Line follows the outline (cut or score), Fill scans the inside (engrave). Click a layer to work on it. The arrow on its row lists its groups and shapes: drag one onto another layer to move it there.	Ogni livello ha una modalità: Linea segue il contorno (tagliare o incidere), Riempimento percorre l’interno (incidere). Clicca un livello per lavorarci. La freccia sulla sua riga elenca i suoi gruppi e le sue forme: trascinane uno su un altro livello per spostarlo lì.
 Set speed and power	Impostare velocità e potenza
 The Layer settings in the panel: speed in mm/s, power in % of the machine's maximum, passes, and for Fill the line interval (DPI) and scan angle. Changes apply at once; ⌘Z undoes them.	Le impostazioni del livello nel pannello: velocità in mm/s, potenza in % del massimo della macchina, passate e, per Riempimento, l'intervallo di linea (DPI) e l'angolo di scansione. Le modifiche valgono subito; ⌘Z le annulla.
 Show, hide or skip a layer	Mostrare, nascondere o saltare un livello
 On the layer's row: the eye shows or hides it in the design (hidden shapes can't be picked); the switch is Output: on = sent to the laser, off = designed only. Both are in the layer settings too.	Sulla riga del livello: l'occhio lo mostra o lo nasconde nel disegno (le forme nascoste non si possono scegliere); l'interruttore è l'uscita: acceso = inviato al laser, spento = solo disegno. Entrambi sono anche nelle impostazioni del livello.
 Edit every layer setting in one window	Modificare tutte le impostazioni dei livelli in una finestra
-Double-click a layer, or Laser › Cut Settings Editor.	Doppio clic su un livello, oppure Laser › Editor impostazioni di taglio.
+The settings button on the layer's row, or Laser › Cut Settings Editor.	Il pulsante delle impostazioni sulla riga del livello, oppure Laser › Editor impostazioni di taglio.
 See the kerf	Vedere il kerf
 A Line layer with a kerf shows the offset outline dashed on the canvas: what the beam's centre will follow.	Un livello Linea con kerf mostra il contorno spostato tratteggiato sull'area di disegno: ciò che seguirà il centro del raggio.
 Kerf, tabs and cut order	Kerf, ponticelli e ordine di taglio
@@ -1220,3 +1220,7 @@ Cardboard, paper	Cartone, carta
 Slate, painted tile	Ardesia, piastrella dipinta
 Anodised aluminium	Alluminio anodizzato
 Glass, mirror, acrylic	Vetro, specchio, acrilico
+Nothing on this layer yet	Ancora niente su questo livello
+Aligning to: the Shape Picked First	Allineamento a: la prima forma scelta
+Aligning to: the Bed	Allineamento a: il piano
+Reset Layout	Ripristina la disposizione

@@ -2,6 +2,15 @@
 
 Every GBurn release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gburn/releases).
 
+## 0.4.20
+
+- **What's on each layer.** The arrow on a layer row folds out a list of its groups and shapes, all burnt with that layer's settings. Click a line to select it, open a group to see its shapes.
+- **Names.** Double-click a layer, a group or a shape in the list to name it. Group names are saved with the design.
+- **Move and reorder by dragging.** Drag a line onto another layer to move it there, or between lines to change the order. A click on a layer row now only picks the layer; it no longer moves the selected shapes to it.
+- **Layer settings in a window.** The settings button on a layer row opens that layer's burn settings in their own window.
+- **Align to the bed or a shape.** The Align menu has a switch: line shapes up with the one picked first, or with the bed.
+- **Your own tab order.** Drag the Cuts / Properties / Laser tabs to reorder them. View › Reset Layout puts the interface back.
+
 ## 0.4.19
 
 - **Box Maker.** Draw › Box Maker makes a finger-jointed box as flat panels laid out on the bed: width, depth, height, material thickness, finger width, with or without a lid, inside or outside sizes.

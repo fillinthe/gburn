@@ -1056,13 +1056,13 @@ Select closed shapes, Draw › Turn Shapes into a Picture: they become a picture
 Engrave a relief (3D) on a fibre laser	Graweruj relief (3D) laserem światłowodowym
 Put a greyscale picture on an Image layer, Image mode › 3D slices, and Passes = the number of depth levels (10–30). Each pass burns everything darker than its level, so the darkest parts get every pass and go deepest.	Umieść obraz w skali szarości na warstwie Obraz, Tryb obrazu › Warstwy 3D, a Przejścia = liczba poziomów głębokości (10–30). Każde przejście wypala wszystko ciemniejsze niż jego poziom, więc najciemniejsze miejsca dostają każde przejście i są najgłębsze.
 Cut, score or engrave	Tnij, nacinaj lub graweruj
-Each layer has a mode: Line follows the outline (cut or score), Fill scans the inside (engrave). Click a layer to draw on it, or to move the selected shapes onto it.	Każda warstwa ma tryb: Linia idzie po konturze (cięcie lub nacinanie), Wypełnienie skanuje wnętrze (grawer). Kliknij warstwę, by na niej rysować lub przenieść na nią zaznaczone kształty.
+Each layer has a mode: Line follows the outline (cut or score), Fill scans the inside (engrave). Click a layer to work on it. The arrow on its row lists its groups and shapes: drag one onto another layer to move it there.	Każda warstwa ma tryb: Linia idzie po konturze (cięcie lub rysowanie), Wypełnienie skanuje wnętrze (grawerowanie). Kliknij warstwę, aby na niej pracować. Strzałka w jej wierszu pokazuje jej grupy i kształty: przeciągnij jeden na inną warstwę, aby go tam przenieść.
 Set speed and power	Ustaw prędkość i moc
 The Layer settings in the panel: speed in mm/s, power in % of the machine's maximum, passes, and for Fill the line interval (DPI) and scan angle. Changes apply at once; ⌘Z undoes them.	Ustawienia warstwy w panelu: prędkość w mm/s, moc w % maksimum maszyny, przejścia, a dla Wypełnienia odstęp linii (DPI) i kąt skanowania. Zmiany działają od razu; ⌘Z je cofa.
 Show, hide or skip a layer	Pokaż, ukryj lub pomiń warstwę
 On the layer's row: the eye shows or hides it in the design (hidden shapes can't be picked); the switch is Output: on = sent to the laser, off = designed only. Both are in the layer settings too.	W wierszu warstwy: oko pokazuje lub ukrywa ją w projekcie (ukrytych kształtów nie da się wybrać); przełącznik to Wyjście: wł. = wysyłana do lasera, wył. = tylko projekt. Oba są też w ustawieniach warstwy.
 Edit every layer setting in one window	Edytuj wszystkie ustawienia warstw w jednym oknie
-Double-click a layer, or Laser › Cut Settings Editor.	Dwuklik na warstwie albo Laser › Edytor ustawień cięcia.
+The settings button on the layer's row, or Laser › Cut Settings Editor.	Przycisk ustawień w wierszu warstwy lub Laser › Edytor ustawień cięcia.
 See the kerf	Zobacz szczelinę cięcia
 A Line layer with a kerf shows the offset outline dashed on the canvas: what the beam's centre will follow.	Warstwa Linia z korektą szczeliny pokazuje na płótnie przerywany kontur przesunięcia: tor, którym pójdzie środek wiązki.
 Kerf, tabs and cut order	Szczelina, mostki i kolejność cięcia
@@ -1220,3 +1220,7 @@ Cardboard, paper	Karton, papier
 Slate, painted tile	Łupek, malowana płytka
 Anodised aluminium	Anodowane aluminium
 Glass, mirror, acrylic	Szkło, lustro, akryl
+Nothing on this layer yet	Na tej warstwie nic jeszcze nie ma
+Aligning to: the Shape Picked First	Wyrównanie do: pierwszego wybranego kształtu
+Aligning to: the Bed	Wyrównanie do: stołu
+Reset Layout	Przywróć układ

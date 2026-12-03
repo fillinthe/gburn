@@ -1056,13 +1056,13 @@ Select closed shapes, Draw › Turn Shapes into a Picture: they become a picture
 Engrave a relief (3D) on a fibre laser	Gravar um relevo (3D) em um laser de fibra
 Put a greyscale picture on an Image layer, Image mode › 3D slices, and Passes = the number of depth levels (10–30). Each pass burns everything darker than its level, so the darkest parts get every pass and go deepest.	Coloque uma imagem em tons de cinza em uma camada de Imagem, Modo de imagem › Fatias 3D, e Passadas = o número de níveis de profundidade (10–30). Cada passada queima tudo o que for mais escuro que o seu nível, então as partes mais escuras recebem todas as passadas e ficam mais fundas.
 Cut, score or engrave	Cortar, vincar ou gravar
-Each layer has a mode: Line follows the outline (cut or score), Fill scans the inside (engrave). Click a layer to draw on it, or to move the selected shapes onto it.	Cada camada tem um modo: Linha segue o contorno (cortar ou vincar), Preenchimento varre o interior (gravar). Clique em uma camada para desenhar nela ou para mover para ela as formas selecionadas.
+Each layer has a mode: Line follows the outline (cut or score), Fill scans the inside (engrave). Click a layer to work on it. The arrow on its row lists its groups and shapes: drag one onto another layer to move it there.	Cada camada tem um modo: Linha segue o contorno (cortar ou marcar), Preenchimento varre o interior (gravar). Clique em uma camada para trabalhar nela. A seta na linha dela lista seus grupos e formas: arraste um para outra camada para movê-lo para lá.
 Set speed and power	Definir velocidade e potência
 The Layer settings in the panel: speed in mm/s, power in % of the machine's maximum, passes, and for Fill the line interval (DPI) and scan angle. Changes apply at once; ⌘Z undoes them.	As configurações de camada no painel: velocidade em mm/s, potência em % do máximo da máquina, passadas e, para Preenchimento, o intervalo de linha (DPI) e o ângulo de varredura. As mudanças valem na hora; ⌘Z as desfaz.
 Show, hide or skip a layer	Mostrar, ocultar ou pular uma camada
 On the layer's row: the eye shows or hides it in the design (hidden shapes can't be picked); the switch is Output: on = sent to the laser, off = designed only. Both are in the layer settings too.	Na linha da camada: o olho mostra ou oculta a camada no projeto (formas ocultas não podem ser escolhidas); a chave é a saída: ligada = enviada ao laser, desligada = só no projeto. As duas também estão nas configurações da camada.
 Edit every layer setting in one window	Editar todas as configurações de camada em uma janela
-Double-click a layer, or Laser › Cut Settings Editor.	Clique duplo em uma camada, ou Laser › Editor de configurações de corte.
+The settings button on the layer's row, or Laser › Cut Settings Editor.	O botão de configurações na linha da camada, ou Laser › Editor de configurações de corte.
 See the kerf	Ver o kerf
 A Line layer with a kerf shows the offset outline dashed on the canvas: what the beam's centre will follow.	Uma camada de Linha com kerf mostra o contorno deslocado tracejado na tela: o que o centro do feixe vai seguir.
 Kerf, tabs and cut order	Kerf, pontes e ordem de corte
@@ -1220,3 +1220,7 @@ Cardboard, paper	Papelão, papel
 Slate, painted tile	Ardósia, azulejo pintado
 Anodised aluminium	Alumínio anodizado
 Glass, mirror, acrylic	Vidro, espelho, acrílico
+Nothing on this layer yet	Ainda não há nada nesta camada
+Aligning to: the Shape Picked First	Alinhando com: a primeira forma escolhida
+Aligning to: the Bed	Alinhando com: a mesa
+Reset Layout	Redefinir o layout

@@ -1056,13 +1056,13 @@ Select closed shapes, Draw › Turn Shapes into a Picture: they become a picture
 Engrave a relief (3D) on a fibre laser	Fiber lazerle kabartma (3B) kazıyın
 Put a greyscale picture on an Image layer, Image mode › 3D slices, and Passes = the number of depth levels (10–30). Each pass burns everything darker than its level, so the darkest parts get every pass and go deepest.	Gri tonlamalı bir resmi Resim katmanına koyun, Resim modu › 3B dilimler, ve Geçiş = derinlik seviyesi sayısı (10–30). Her geçiş kendi seviyesinden koyu olan her şeyi yakar, böylece en koyu kısımlar her geçişi alır ve en derine iner.
 Cut, score or engrave	Kesin, çizik atın veya kazıyın
-Each layer has a mode: Line follows the outline (cut or score), Fill scans the inside (engrave). Click a layer to draw on it, or to move the selected shapes onto it.	Her katmanın bir modu vardır: Çizgi dış hattı izler (kesme veya çizik), Dolgu içini tarar (kazıma). Üzerine çizmek veya seçili şekilleri ona taşımak için bir katmana tıklayın.
+Each layer has a mode: Line follows the outline (cut or score), Fill scans the inside (engrave). Click a layer to work on it. The arrow on its row lists its groups and shapes: drag one onto another layer to move it there.	Her katmanın bir modu vardır: Çizgi dış hattı izler (kesme veya çizme), Dolgu içini tarar (kazıma). Üzerinde çalışmak için bir katmana tıklayın. Satırındaki ok, gruplarını ve şekillerini listeler: birini başka bir katmana sürükleyerek oraya taşıyın.
 Set speed and power	Hız ve gücü ayarlayın
 The Layer settings in the panel: speed in mm/s, power in % of the machine's maximum, passes, and for Fill the line interval (DPI) and scan angle. Changes apply at once; ⌘Z undoes them.	Paneldeki katman ayarları: mm/s cinsinden hız, makinenin maksimumunun %'si olarak güç, geçişler ve Dolgu için satır aralığı (DPI) ve tarama açısı. Değişiklikler hemen uygulanır; ⌘Z onları geri alır.
 Show, hide or skip a layer	Bir katmanı gösterin, gizleyin veya atlayın
 On the layer's row: the eye shows or hides it in the design (hidden shapes can't be picked); the switch is Output: on = sent to the laser, off = designed only. Both are in the layer settings too.	Katmanın satırında: göz onu tasarımda gösterir veya gizler (gizli şekiller seçilemez); anahtar Çıktı'dır: açık = lazere gönderilir, kapalı = yalnızca tasarım. İkisi de katman ayarlarında da var.
 Edit every layer setting in one window	Tüm katman ayarlarını tek pencerede düzenleyin
-Double-click a layer, or Laser › Cut Settings Editor.	Bir katmana çift tıklayın veya Lazer › Kesim ayarları düzenleyici.
+The settings button on the layer's row, or Laser › Cut Settings Editor.	Katman satırındaki ayarlar düğmesi veya Lazer › Kesim Ayarları Düzenleyici.
 See the kerf	Kerfi görün
 A Line layer with a kerf shows the offset outline dashed on the canvas: what the beam's centre will follow.	Kerfli bir Çizgi katmanı, ofsetli dış hattı tuvalde kesikli gösterir: ışın merkezinin izleyeceği yol.
 Kerf, tabs and cut order	Kerf, tutucular ve kesim sırası
@@ -1220,3 +1220,7 @@ Cardboard, paper	Karton, kâğıt
 Slate, painted tile	Arduvaz, boyalı karo
 Anodised aluminium	Eloksallı alüminyum
 Glass, mirror, acrylic	Cam, ayna, akrilik
+Nothing on this layer yet	Bu katmanda henüz bir şey yok
+Aligning to: the Shape Picked First	Hizalama: ilk seçilen şekle
+Aligning to: the Bed	Hizalama: tablaya
+Reset Layout	Düzeni sıfırla

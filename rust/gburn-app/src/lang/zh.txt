@@ -1056,13 +1056,13 @@ Select closed shapes, Draw › Turn Shapes into a Picture: they become a picture
 Engrave a relief (3D) on a fibre laser	用光纤激光雕刻浮雕（3D）
 Put a greyscale picture on an Image layer, Image mode › 3D slices, and Passes = the number of depth levels (10–30). Each pass burns everything darker than its level, so the darkest parts get every pass and go deepest.	把灰度图片放到图像图层上，图像模式 › 3D 分层，遍数 = 深度层数（10–30）。每一遍加工所有比该层更暗的部分，因此最暗的部分每遍都加工，刻得最深。
 Cut, score or engrave	切割、划线或雕刻
-Each layer has a mode: Line follows the outline (cut or score), Fill scans the inside (engrave). Click a layer to draw on it, or to move the selected shapes onto it.	每个图层都有模式：直线 沿轮廓走（切割或划线），填充 扫描内部（雕刻）。点击图层可在其上绘制，或把所选形状移到该图层。
+Each layer has a mode: Line follows the outline (cut or score), Fill scans the inside (engrave). Click a layer to work on it. The arrow on its row lists its groups and shapes: drag one onto another layer to move it there.	每个图层都有一种模式：线条沿轮廓走（切割或划线），填充扫描内部（雕刻）。点击图层即可在其上工作。图层行上的箭头列出其中的组和图形：把其中一项拖到另一个图层即可移过去。
 Set speed and power	设置速度和功率
 The Layer settings in the panel: speed in mm/s, power in % of the machine's maximum, passes, and for Fill the line interval (DPI) and scan angle. Changes apply at once; ⌘Z undoes them.	面板中的图层设置：速度单位 mm/s，功率为机器最大值的 %，遍数，填充还有线间距（DPI）和扫描角度。修改立即生效；⌘Z 可撤销。
 Show, hide or skip a layer	显示、隐藏或跳过图层
 On the layer's row: the eye shows or hides it in the design (hidden shapes can't be picked); the switch is Output: on = sent to the laser, off = designed only. Both are in the layer settings too.	在图层行上：眼睛图标在设计中显示或隐藏它（隐藏的形状无法选中）；开关是 输出：开 = 发送到激光器，关 = 仅设计。两者在图层设置中也有。
 Edit every layer setting in one window	在一个窗口中编辑所有图层设置
-Double-click a layer, or Laser › Cut Settings Editor.	双击图层，或 激光 › 切割设置编辑器。
+The settings button on the layer's row, or Laser › Cut Settings Editor.	图层行上的设置按钮，或 激光 › 切割设置编辑器。
 See the kerf	查看切缝
 A Line layer with a kerf shows the offset outline dashed on the canvas: what the beam's centre will follow.	设置了切缝的直线图层会在画布上用虚线显示偏移后的轮廓：即光束中心将走的路径。
 Kerf, tabs and cut order	切缝、连接点和切割顺序
@@ -1220,3 +1220,7 @@ Cardboard, paper	纸板、纸
 Slate, painted tile	石板、涂漆瓷砖
 Anodised aluminium	阳极氧化铝
 Glass, mirror, acrylic	玻璃、镜子、亚克力
+Nothing on this layer yet	此图层上还没有内容
+Aligning to: the Shape Picked First	对齐到：最先选中的图形
+Aligning to: the Bed	对齐到：工作台
+Reset Layout	重置布局

@@ -1056,13 +1056,13 @@ Select closed shapes, Draw › Turn Shapes into a Picture: they become a picture
 Engrave a relief (3D) on a fibre laser	파이버 레이저로 부조(3D) 각인하기
 Put a greyscale picture on an Image layer, Image mode › 3D slices, and Passes = the number of depth levels (10–30). Each pass burns everything darker than its level, so the darkest parts get every pass and go deepest.	그레이스케일 이미지를 이미지 레이어에 놓고 이미지 모드 › 3D 슬라이스, 패스 수 = 깊이 단계 수(10–30). 각 패스는 그 단계보다 어두운 부분을 모두 가공하므로 가장 어두운 부분이 모든 패스를 받아 가장 깊어집니다.
 Cut, score or engrave	자르기, 스코어링, 각인
-Each layer has a mode: Line follows the outline (cut or score), Fill scans the inside (engrave). Click a layer to draw on it, or to move the selected shapes onto it.	레이어마다 모드가 있습니다: 선은 윤곽을 따라가고(자르기 또는 스코어링), 채우기는 안쪽을 스캔합니다(각인). 레이어를 클릭하면 그 레이어에 그리거나, 선택한 도형을 그 레이어로 옮깁니다.
+Each layer has a mode: Line follows the outline (cut or score), Fill scans the inside (engrave). Click a layer to work on it. The arrow on its row lists its groups and shapes: drag one onto another layer to move it there.	각 레이어에는 모드가 있습니다. 선은 윤곽을 따라가고(절단 또는 긋기), 채우기는 안쪽을 스캔합니다(각인). 레이어를 클릭하면 그 레이어에서 작업합니다. 행의 화살표는 그룹과 도형 목록을 보여 주며, 하나를 다른 레이어로 끌면 그곳으로 옮겨집니다.
 Set speed and power	속도와 출력 설정하기
 The Layer settings in the panel: speed in mm/s, power in % of the machine's maximum, passes, and for Fill the line interval (DPI) and scan angle. Changes apply at once; ⌘Z undoes them.	패널의 레이어 설정: 속도(mm/s), 출력(장비 최대의 %), 패스 수, 채우기는 라인 간격 (DPI)과 스캔 각도. 변경은 바로 적용되고 ⌘Z로 되돌릴 수 있습니다.
 Show, hide or skip a layer	레이어 보이기, 숨기기, 건너뛰기
 On the layer's row: the eye shows or hides it in the design (hidden shapes can't be picked); the switch is Output: on = sent to the laser, off = designed only. Both are in the layer settings too.	레이어 행에서: 눈 아이콘은 디자인에서 보이거나 숨깁니다(숨긴 도형은 고를 수 없음). 스위치는 가공 출력: 켜기 = 레이저로 보냄, 끄기 = 디자인만. 둘 다 레이어 설정에도 있습니다.
 Edit every layer setting in one window	모든 레이어 설정을 한 창에서 편집하기
-Double-click a layer, or Laser › Cut Settings Editor.	레이어를 더블클릭하거나 레이저 › 컷 설정 편집기.
+The settings button on the layer's row, or Laser › Cut Settings Editor.	레이어 행의 설정 버튼 또는 레이저 › 컷 설정 편집기.
 See the kerf	커프 보기
 A Line layer with a kerf shows the offset outline dashed on the canvas: what the beam's centre will follow.	커프가 설정된 선 레이어는 오프셋된 윤곽을 캔버스에 점선으로 보여 줍니다: 빔 중심이 따라갈 경로입니다.
 Kerf, tabs and cut order	커프, 탭, 컷 순서
@@ -1220,3 +1220,7 @@ Cardboard, paper	골판지, 종이
 Slate, painted tile	슬레이트, 도색 타일
 Anodised aluminium	아노다이징 알루미늄
 Glass, mirror, acrylic	유리, 거울, 아크릴
+Nothing on this layer yet	이 레이어에는 아직 아무것도 없습니다
+Aligning to: the Shape Picked First	정렬 기준: 처음 선택한 도형
+Aligning to: the Bed	정렬 기준: 베드
+Reset Layout	레이아웃 초기화

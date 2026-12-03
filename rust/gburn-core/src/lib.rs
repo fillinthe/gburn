@@ -708,6 +708,9 @@ pub struct Document {
     /// File › Notes: settings that worked, the material, anything (saved with the design)
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub notes: String,
+    /// names given to groups (group number, name): shown in the layer list
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub group_names: Vec<(i32, String)>,
     /// named sizes (name, what was typed: "3mm", "gap * 2"), usable by name in the app's size boxes
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub vars: Vec<(String, String)>,
@@ -775,6 +778,7 @@ impl Default for Document {
             bed: [600.0, 400.0],
             inches: false,
             notes: String::new(),
+            group_names: Vec::new(),
             vars: Vec::new(),
             laser: String::new(),
             arrays: Vec::new(),
@@ -977,7 +981,7 @@ impl Document {
     /// Whole copies of `src` (text, codes, pictures, settings) with new ids, each group in it a new group, moved by
     /// `m` (pictures resampled when turned); returns the new ids in `src`'s order
     pub fn copy_shapes(&mut self, src: &[Shape], m: &Affine) -> Vec<i32> {
-        let mut next_g = self.shapes.iter().map(|s| s.group).max().unwrap_or(0) + 1;
+        let mut next_g = self.next_group();
         let mut groups: Vec<(i32, i32)> = Vec::new();
         let mut ids = Vec::new();
         for s in src {
@@ -1179,11 +1183,16 @@ impl Document {
     /// one group out of `ids` (and whatever they were grouped with); returns the group number
     pub fn group(&mut self, ids: &[i32]) -> i32 {
         let all = self.with_groups(ids);
-        let g = self.shapes.iter().map(|s| s.group).max().unwrap_or(0) + 1;
+        let g = self.next_group();
         for s in self.shapes.iter_mut().filter(|s| all.contains(&s.id)) {
             s.group = g;
         }
         g
+    }
+    /// a group number no shape on any page has, and no name is kept for (a named group's number is never handed on)
+    fn next_group(&self) -> i32 {
+        let used = self.shapes.iter().chain(self.pages.iter().flat_map(|p| p.shapes.iter())).map(|s| s.group);
+        used.chain(self.group_names.iter().map(|(g, _)| *g)).max().unwrap_or(0) + 1
     }
     /// LightBurn's Auto-Group: each outermost closed shape is grouped with what lies inside it (holes, detail).
     /// Pictures stay out. Returns the number of groups made.
@@ -1269,6 +1278,9 @@ impl Document {
         for s in self.shapes.iter_mut().filter(|s| all.contains(&s.id)) {
             s.group = 0;
         }
+        // a group that is gone takes its name with it
+        let live: Vec<i32> = self.shapes.iter().chain(self.pages.iter().flat_map(|p| p.shapes.iter())).map(|s| s.group).collect();
+        self.group_names.retain(|(g, _)| live.contains(g));
     }
     /// Swap layer `i` with its neighbour (cut order = list order); shapes follow their layer.
     pub fn move_layer(&mut self, i: usize, up: bool) -> bool {

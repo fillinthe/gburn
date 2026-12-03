@@ -604,6 +604,14 @@ impl Default for MachineSettings {
     }
 }
 
+/// What a name typed in the layer list belongs to
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Named {
+    Layer(usize),
+    Group(i32),
+    Shape(i32),
+}
+
 pub struct App {
     pub doc: Document,
     /// each step: the design before it and what the step was (Edit › Undo History)
@@ -805,6 +813,11 @@ pub struct App {
     cfile_name: String,
     /// the side panel's page: 0 Cuts, 1 Properties, 2 Laser (store key `sidetab`)
     side_tab: usize,
+    /// the side tabs' order, by page (0 Cuts, 1 Properties, 2 Laser): drag a tab to move it (store `taborder`)
+    tab_order: [usize; 3],
+    tab_drag: Option<usize>,
+    /// Align lines shapes up with the bed's edges (else with the shape picked first); store `alignbed`
+    align_bed: bool,
     /// the layer panel edits this sub-layer of the current layer (0 = the layer itself)
     sub: usize,
     /// Machine Settings: the scanning offset rows as typed (speed:mm, ...)
@@ -848,6 +861,21 @@ pub struct App {
     crop_edit: Option<(i32, geom::Rect, Option<usize>)>,
     /// where each layer's row was drawn last frame (the click test aims at them)
     layer_rows: Vec<Rect>,
+    /// layers whose list of groups / shapes is folded out under their row
+    layer_open: Vec<usize>,
+    /// the rows of those lists this frame: (the unit's first shape, its row)
+    obj_rows: Vec<(i32, Rect)>,
+    /// each layer's row plus its list, this frame; and whether lines are being dragged out of a list
+    layer_zones: Vec<Rect>,
+    /// the list's lines this frame: (row, the shapes it stands for, its layer)
+    obj_targets: Vec<(Rect, Vec<i32>, usize)>,
+    obj_drag: bool,
+    /// the name field was drawn this frame (a name whose row has gone is dropped)
+    rename_drawn: bool,
+    /// a list row being named: (the unit's first shape, the text so far)
+    obj_rename: Option<(Named, String)>,
+    /// groups whose members are listed under their line in a layer's list
+    group_open: Vec<i32>,
     /// Remove background: how many grey levels from the edge's tone still count as background
     bg_tol: f64,
     /// Laser › Material Test: speed min / max / steps, power min / max / steps, cell size
@@ -1152,6 +1180,15 @@ fn bed_grid(major: bool) -> Color32 {
 fn bed_edge() -> Color32 {
     Color32::from_gray(if theme::is_light() { 0x8a } else { 0x66 })
 }
+
+/// "2,0,1" → the side tabs' order, when it names each page once
+fn tab_order_from(s: &str) -> Option<[usize; 3]> {
+    let v: Vec<usize> = s.split(',').filter_map(|k| k.parse().ok()).collect();
+    let o: [usize; 3] = v.try_into().ok()?;
+    (0..3).all(|k| o.contains(&k)).then_some(o)
+}
+
+const ALIGN_TO: [&str; 2] = ["Aligning to: the Shape Picked First", "Aligning to: the Bed"];
 
 const ALIGNS: [(&str, &str); 7] =
     [("Left", "align:left"), ("Centre", "align:hcenter"), ("Right", "align:right"), ("Top", "align:top"), ("Middle", "align:vcenter"), ("Bottom", "align:bottom"), ("Centres", "align:centre")];
@@ -1598,6 +1635,9 @@ impl App {
             cset_arm: None,
             cfile_name: String::new(),
             side_tab: get("sidetab").and_then(|s| s.parse().ok()).unwrap_or(0),
+            tab_order: get("taborder").and_then(|s| tab_order_from(&s)).unwrap_or([0, 1, 2]),
+            tab_drag: None,
+            align_bed: get("alignbed").as_deref() == Some("1"),
             sub: 0,
             scan_text: None,
             menu_shot: None,
@@ -1626,6 +1666,14 @@ impl App {
             show_hinge: false,
             crop_edit: None,
             layer_rows: Vec::new(),
+            layer_open: Vec::new(),
+            obj_rows: Vec::new(),
+            layer_zones: Vec::new(),
+            obj_targets: Vec::new(),
+            obj_drag: false,
+            rename_drawn: false,
+            obj_rename: None,
+            group_open: Vec::new(),
             bg_tol: 24.0,
             show_mtest: false,
             mt_axes: (0, 1),
@@ -2429,6 +2477,13 @@ impl App {
             };
             return self.run(ctx, &format!("layer:{i}"));
         }
+        if let Some(i) = cmd.strip_prefix("layerpick:").and_then(|n| n.parse::<usize>().ok()).filter(|i| *i < self.doc.layers.len()) {
+            if i != self.layer {
+                self.sub = 0;
+            }
+            self.layer = i;
+            return;
+        }
         if let Some(n) = cmd.strip_prefix("layer:") {
             if let Ok(i) = n.parse::<usize>() {
                 if i < self.doc.layers.len() {
@@ -2436,7 +2491,7 @@ impl App {
                         self.sub = 0;
                     }
                     self.layer = i;
-                    if !self.sel.is_empty() {
+                    if self.doc.shapes.iter().any(|s| s.layer != i && self.sel.contains(&s.id)) {
                         self.edit(|d, sel| {
                             for s in d.shapes.iter_mut().filter(|s| sel.contains(&s.id)) {
                                 s.layer = i;
@@ -2779,6 +2834,7 @@ impl App {
                 }
             }
             "layer-up" | "layer-down" => {
+                self.layer_open.clear(); // kept by number: the layers are about to change places
                 let (i, up) = (self.layer, cmd == "layer-up");
                 if self.edit(|d, _| d.move_layer(i, up)) {
                     self.layer = if up { i - 1 } else { i + 1 };
@@ -3269,6 +3325,21 @@ impl App {
                 let m = Affine { a: ra, b: rb, c: rb, d: rd, e: p.x - (ra * p.x + rb * p.y), f: p.y - (rb * p.x + rd * p.y) };
                 self.edit(|d, _| d.transform(&others, &m));
                 self.status = format!("{} shapes mirrored across the line", others.len());
+            }
+            // the interface back as it came: tab order, the side panel and laser panel shown, lists folded
+            "resetlayout" => {
+                (self.tab_order, self.side_hidden, self.dock_open) = ([0, 1, 2], false, true);
+                self.layer_open.clear();
+                self.group_open.clear();
+                for (k, v) in [("taborder", "0,1,2"), ("sidehidden", "0"), ("dockopen", "1")] {
+                    store::save(k, v);
+                }
+                self.status = "Layout reset".into();
+            }
+            "alignto" => {
+                self.align_bed = !self.align_bed;
+                store::save("alignbed", if self.align_bed { "1" } else { "0" });
+                self.status = if self.align_bed { "Align lines shapes up with the bed" } else { "Align lines shapes up with the one you picked first" }.into();
             }
             "sidepanel" => {
                 self.side_hidden = !self.side_hidden;
@@ -4757,6 +4828,14 @@ impl App {
                     });
                 }
             }
+            c if c.starts_with("layeropen:") => {
+                if let Ok(i) = c[10..].parse::<usize>() {
+                    match self.layer_open.iter().position(|k| *k == i) {
+                        Some(p) => drop(self.layer_open.remove(p)),
+                        None => self.layer_open.push(i),
+                    }
+                }
+            }
             c if c.starts_with("sellayer:") => {
                 if let Ok(i) = c[9..].parse::<usize>() {
                     if i < self.doc.layers.len() {
@@ -6141,7 +6220,7 @@ impl App {
         // aligning: to the reference shape (the last clicked in, else the last picked); one unit: to the bed.
         // Distributing and docking use the whole selection's box.
         let reference = self.sel_anchor.filter(|a| self.sel.contains(a)).or(self.sel.last().copied()).map(|a| self.doc.with_groups(&[a]));
-        let whole = if units.len() < 2 {
+        let whole = if units.len() < 2 || (self.align_bed && cmd.starts_with("align:")) {
             gburn_core::Rect { x0: 0.0, y0: 0.0, x1: self.doc.bed[0], y1: self.doc.bed[1] }
         } else if cmd.starts_with("align:") {
             self.doc.bounds_of(reference.as_deref().unwrap_or(&self.sel))
@@ -7773,6 +7852,11 @@ impl App {
                                             ui.close();
                                         }
                                     }
+                                    widgets::menu_separator(ui);
+                                    // stays open: switch, then pick an edge
+                                    if widgets::menu_item(ui, tr(ALIGN_TO[usize::from(self.align_bed)]), "").on_hover_text("Click to switch between the bed and the shape you picked first").clicked() {
+                                        self.pending_cmd = Some("alignto".into());
+                                    }
                                 })
                                 .response
                                 .on_hover_text("One shape lines up with the bed; several line up with the one you picked first");
@@ -8883,7 +8967,8 @@ impl App {
             self.palette.open(ctx);
             return;
         }
-        if self.palette.open || ctx.memory(|m| m.focused().is_some()) {
+        // (a name being typed in the layer list: its Esc has already taken the focus away, and is the field's alone)
+        if self.palette.open || self.obj_rename.is_some() || ctx.memory(|m| m.focused().is_some()) {
             return;
         }
         // ⌘C / ⌘X / ⌘V arrive as clipboard events (the desktop sends no key for them, the browser sends both)
@@ -10019,6 +10104,8 @@ impl App {
                         m.item(label, "", true, id);
                     }
                     m.sep();
+                    m.item(ALIGN_TO[usize::from(self.align_bed)], "", true, "alignto");
+                    m.sep();
                     m.item("Distribute Across", "", sel > 2, "dist:h");
                     m.item("Distribute Centres Across", "", sel > 2, "distc:h");
                     m.item("Distribute Centres Up", "", sel > 2, "distc:v");
@@ -10176,6 +10263,7 @@ impl App {
             m.sep();
             m.item("Fit the Design", "F", true, "extents");
             m.item("Fit the Bed", "", true, "zoombed");
+            m.item("Reset Layout", "", true, "resetlayout");
             m.item(if self.nav == 0 { "Mouse Wheel Zooms" } else { "Mouse Wheel Pans (trackpad)" }, "", true, "wheelzoom");
             m.item("Settings…", "⌘,", true, "prefs");
             m.item(if self.grid_show { "Hide the Grid" } else { "Show the Grid" }, "", true, "gridshow");
@@ -10457,14 +10545,43 @@ impl App {
                 let sel_n = self.sel.len();
                 let props = if sel_n > 0 { format!("{} ({sel_n})", tr("Properties")) } else { tr("Properties").to_string() };
                 let state = if self.laser.connected() { format!("{} ●", tr("Laser")) } else { tr("Laser").to_string() };
-                for (i, (t, accent)) in [(tr("Cuts").to_string(), theme::orange()), (props, theme::mode_design()), (state, theme::mode_simulate())].iter().enumerate() {
-                    let r = widgets::tab(ui, self.side_tab == i, t, *accent);
+                let tabs = [(tr("Cuts").to_string(), theme::orange()), (props, theme::mode_design()), (state, theme::mode_simulate())];
+                // drawn in your order; a tab dragged sideways changes places with its neighbour (View › Reset Layout)
+                let (mut rects, mut dragged) = ([Rect::NOTHING; 3], None);
+                for (at, i) in self.tab_order.into_iter().enumerate() {
+                    let r = widgets::tab(ui, self.side_tab == i, &tabs[i].0, tabs[i].1).interact(Sense::click_and_drag());
+                    rects[at] = r.rect;
                     if i == 2 {
                         self.tour_rects[4] = r.rect;
                     }
                     if r.clicked() {
                         self.side_tab = i;
                         store::save("sidetab", &i.to_string());
+                    }
+                    // the drag is followed by page, not by widget: a tab's widget id goes with its place in the row
+                    if r.drag_started() {
+                        self.tab_drag = Some(i);
+                    }
+                    if self.tab_drag == Some(i) {
+                        dragged = ui.input(|inp| inp.pointer.primary_down().then(|| inp.pointer.latest_pos()).flatten()).map(|p| (at, p.x));
+                    }
+                }
+                if dragged.is_none() {
+                    self.tab_drag = None;
+                }
+                if let Some((at, x)) = dragged {
+                    // only once the pointer is inside the place the tab would take (tabs differ in width: no flicker)
+                    let w = |a: usize, b: usize| rects[a].width().min(rects[b].width());
+                    let to = if at > 0 && x < rects[at - 1].left() + w(at, at - 1) {
+                        Some(at - 1)
+                    } else if at < 2 && x > rects[at + 1].right() - w(at, at + 1) {
+                        Some(at + 1)
+                    } else {
+                        None
+                    };
+                    if let Some(to) = to {
+                        self.tab_order.swap(at, to);
+                        store::save("taborder", &self.tab_order.map(|k| k.to_string()).join(","));
                     }
                 }
             });
@@ -10510,6 +10627,13 @@ impl App {
         ui.add_space(4.0);
         let mut touched = false;
         self.layer_rows.clear();
+        self.obj_rows.clear();
+        self.layer_zones.clear();
+        self.obj_targets.clear();
+        self.rename_drawn = false;
+        // the lists are kept by layer number: one that no longer exists folds
+        let n_layers = self.doc.layers.len();
+        self.layer_open.retain(|k| *k < n_layers);
         for i in 0..self.doc.layers.len() {
             let (name, color, mode, speed, power, output, count, nsubs) = {
                 let l = &self.doc.layers[i];
@@ -10540,7 +10664,7 @@ impl App {
             // the row's texts are not selectable text: a selectable label takes the click and the right-click, so only
             // the gap by the swatch picked the layer or opened its menu (owner 2026-12-03)
             child.style_mut().interaction.selectable_labels = false;
-            let name_rect = Rect::from_min_max(row.min, pos2(row.max.x - 92.0, row.max.y));
+            let name_rect = Rect::from_min_max(row.min, pos2(row.max.x - 116.0, row.max.y));
             // right-click anywhere on the row (made first, so the name, eye and switch still get their own clicks)
             let whole = ui.interact(row, ui.id().with(("layerrow", i)), Sense::click());
             let pick = ui.interact(name_rect, ui.id().with(("layer", i)), Sense::click());
@@ -10548,14 +10672,14 @@ impl App {
                 // ⇧-click: select everything on this layer
                 *cmd = Some(format!("sellayer:{i}"));
             } else if pick.clicked() {
-                // (not `whole`: a near miss on the eye or the switch would move the selection to this layer)
-                *cmd = Some(format!("layer:{i}"));
+                // only picks the layer (owner 2026-12-03: a click that also moved the selection here was confusing);
+                // shapes change layer by dragging their line onto a layer, or the right-click menus
+                *cmd = Some(format!("layerpick:{i}"));
             }
             if pick.double_clicked() {
-                *cmd = Some(format!("layer:{i}"));
-                self.show_cuts = true;
+                self.obj_rename = Some((Named::Layer(i), name.clone()));
             }
-            let has_clip = self.layer_clip.is_some();
+            let (has_clip, has_sel) = (self.layer_clip.is_some(), !self.sel.is_empty());
             let mut picked: Option<String> = None;
             let mut menu = |ui: &mut egui::Ui| {
                 let mut go = |ui: &mut egui::Ui, label: &str, id: &str| {
@@ -10564,6 +10688,10 @@ impl App {
                         ui.close();
                     }
                 };
+                go(ui, "Name", "layername");
+                if has_sel {
+                    go(ui, "Move to the Current Layer", "movehere");
+                }
                 go(ui, "Select its shapes", &format!("sellayer:{i}"));
                 go(ui, "Duplicate the layer", "layerdup");
                 go(ui, "Copy settings", "layercopy");
@@ -10577,20 +10705,37 @@ impl App {
             };
             whole.context_menu(&mut menu);
             pick.context_menu(&mut menu);
-            if let Some(id) = picked {
+            if picked.as_deref() == Some("layername") {
+                self.obj_rename = Some((Named::Layer(i), name.clone()));
+            } else if picked.as_deref() == Some("movehere") {
                 *cmd = Some(format!("layer:{i}"));
+            } else if let Some(id) = picked {
+                *cmd = Some(format!("layerpick:{i}"));
                 self.pending_cmd = Some(id);
             }
-            pick.on_hover_text(if self.sel.is_empty() {
-                "Click: draw on this layer · ⇧-click: select its shapes"
-            } else {
-                "Click: move the selected shapes to this layer · ⇧-click: select its shapes"
-            });
+            pick.on_hover_text("Click: work on this layer · ⇧-click: select its shapes · double-click: name it · right-click: more");
+            let open = self.layer_open.contains(&i);
+            if IconButton::new(if open { "chevron-down" } else { "chevron-right" })
+                .tip("What's on this layer: its groups and shapes. Click one to select it, double-click to name it.")
+                .size(13.0)
+                .tint(if selected { Color32::WHITE } else { theme::text_dim() })
+                .show(&mut child)
+                .clicked()
+            {
+                *cmd = Some(format!("layeropen:{i}"));
+            }
             let (sw, _) = child.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
             child.painter().rect(sw, 3.0, col(color), Stroke::new(1.0, theme::border_strong()), egui::StrokeKind::Inside);
             // the name gets what the count, summary, eye and switch leave; a long one is cut short
-            let name_w = (child.available_width() - 200.0).max(40.0);
+            let name_w = (child.available_width() - 224.0).max(40.0);
+            let naming = self.obj_rename.as_ref().is_some_and(|r| r.0 == Named::Layer(i));
+            let mut new_name = None;
             child.allocate_ui(vec2(name_w, 20.0), |ui| {
+                if naming {
+                    ui.visuals_mut().override_text_color = None;
+                    new_name = self.name_field(ui);
+                    return;
+                }
                 ui.add(
                     egui::Label::new(RichText::new(&name).color(if selected {
                         Color32::WHITE
@@ -10600,8 +10745,13 @@ impl App {
                         theme::text_disabled()
                     }))
                     .truncate(),
-                )
+                );
             });
+            if let Some(n) = new_name.filter(|n| !n.is_empty() && *n != name) {
+                self.snap_as("Name the layer");
+                self.doc.layers[i].name = n;
+                touched = true;
+            }
             child.label(RichText::new(format!("{}", count)).color(if selected { Color32::WHITE } else { theme::text_dim() }).size(11.0)).on_hover_text(format!("{count} shape(s) on this layer"));
             child.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let mut on = output;
@@ -10633,6 +10783,13 @@ impl App {
                     }
                     touched = true;
                 }
+                // the layer's burn settings in their own window (owner 2026-12-03: no scrolling down past the list)
+                if IconButton::new("settings").tip("This layer's burn settings, in their own window").size(15.0).tint(if selected { Color32::WHITE } else { theme::text() }).show(ui).clicked() {
+                    if self.layer != i {
+                        (self.layer, self.sub) = (i, 0);
+                    }
+                    self.show_cuts = true;
+                }
                 ui.label(
                     RichText::new(format!(
                         "{} · {} · {}",
@@ -10651,9 +10808,58 @@ impl App {
                 )
                 .on_hover_text(format!("Mode · speed ({}) · power", self.speed_unit().1));
             });
+            if self.layer_open.contains(&i) {
+                self.layer_objects(ui, i);
+            }
+            // the layer's row and its list: where a dragged line can be dropped
+            self.layer_zones.push(Rect::from_min_max(row.min, pos2(row.max.x, ui.cursor().top())));
+        }
+        // lines being dragged out of a list: the layer under the pointer lights up; letting go moves them there
+        if self.obj_drag {
+            let (pos, down) = ui.input(|i| (i.pointer.latest_pos(), i.pointer.primary_down()));
+            // only what can be seen: a row scrolled under the laser panel or the tabs is no place to drop
+            let pos = pos.filter(|p| ui.clip_rect().contains(*p));
+            let over = pos.and_then(|p| self.layer_zones.iter().position(|z| z.contains(p)));
+            // over another line: a bar above or below it shows where the dragged ones will go (order = drawing and
+            // as-drawn cut order: the top of a list is at the back and burns first)
+            let line = pos.and_then(|p| self.obj_targets.iter().find(|t| t.0.contains(p)).map(|t| (t.0, t.1.clone(), t.2, p.y > t.0.center().y))).filter(|t| !t.1.iter().any(|id| self.sel.contains(id)));
+            if let (Some((r, _, _, after)), true) = (&line, down) {
+                let y = if *after { r.bottom() } else { r.top() };
+                ui.painter().hline(r.x_range(), y, Stroke::new(2.0, theme::accent()));
+            } else if let (Some(k), true) = (over, down) {
+                ui.painter().rect_stroke(self.layer_zones[k], 5.0, Stroke::new(2.0, theme::accent()), egui::StrokeKind::Inside);
+            }
+            if let (Some(p), true) = (pos, down) {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                let n = self.doc.with_groups(&self.sel).len();
+                ui.ctx().debug_painter().text(p + vec2(14.0, 10.0), egui::Align2::LEFT_TOP, format!("{n}"), widgets::bold(12.0), theme::text());
+            }
+            if !down {
+                self.obj_drag = false;
+                if let Some((_, target, layer, after)) = line {
+                    self.action = "Reorder".into();
+                    let before: Vec<(i32, usize)> = self.doc.shapes.iter().map(|s| (s.id, s.layer)).collect();
+                    self.edit(|d, sel| {
+                        let (mut moving, mut rest): (Vec<_>, Vec<_>) = std::mem::take(&mut d.shapes).into_iter().partition(|s| sel.contains(&s.id));
+                        moving.iter_mut().for_each(|s| s.layer = layer);
+                        let at = if after { rest.iter().rposition(|s| target.contains(&s.id)).map(|k| k + 1) } else { rest.iter().position(|s| target.contains(&s.id)) };
+                        let at = at.unwrap_or(rest.len());
+                        rest.splice(at..at, moving);
+                        d.shapes = rest;
+                    });
+                    if self.doc.shapes.iter().map(|s| (s.id, s.layer)).eq(before) {
+                        self.revert_edit(); // dropped where it was: no undo step
+                    }
+                } else if let Some(k) = over {
+                    *cmd = Some(format!("layer:{k}"));
+                }
+            }
         }
         if touched {
             self.changed();
+        }
+        if !self.rename_drawn {
+            self.obj_rename = None;
         }
         ui.add_space(8.0);
         // settings of the current layer: every change is one undo step, applied at once (no Save button)
@@ -10667,6 +10873,220 @@ impl App {
         if !self.sel.is_empty() {
             ui.add_space(8.0);
             ui.add(egui::Label::new(RichText::new(format!("{} selected: size, position and points on the Properties tab", self.sel.len())).color(theme::text_dim()).size(11.0)).truncate());
+        }
+    }
+
+    /// A name being typed in the layer list (a layer's, a group's or one shape's): ends on Enter or a click elsewhere
+    /// (Some = the name to keep), Esc leaves it as it was.
+    fn name_field(&mut self, ui: &mut egui::Ui) -> Option<String> {
+        self.rename_drawn = true;
+        let text = &mut self.obj_rename.as_mut()?.1;
+        let r = ui.add(egui::TextEdit::singleline(text).desired_width(f32::INFINITY));
+        if r.lost_focus() {
+            let (name, cancel) = (text.trim().to_string(), ui.input(|i| i.key_pressed(Key::Escape)));
+            self.obj_rename = None;
+            return (!cancel).then_some(name);
+        }
+        if !r.has_focus() {
+            r.request_focus();
+        }
+        None
+    }
+
+    /// What's on a layer, listed under its row (owner 2026-12-03: "layers inside of layers"): a line per group or lone
+    /// shape, all burnt with the layer's settings. Click selects it (⇧ adds, ⌘ toggles), double-click names it.
+    fn layer_objects(&mut self, ui: &mut egui::Ui, li: usize) {
+        const MAX: usize = 150; // ponytail: a plain capped list; a searchable one if designs outgrow it
+        struct Line {
+            what: Named,
+            ids: Vec<i32>,
+            label: String,
+            locked: bool,
+            inner: bool,
+        }
+        let kind = |s: &gburn_core::Shape| -> String {
+            if !s.name.is_empty() {
+                s.name.clone()
+            } else if s.raster.is_some() {
+                "Picture".into()
+            } else if s.code.is_some() {
+                "Code".into()
+            } else if s.contour.closed {
+                "Closed shape".into()
+            } else {
+                "Open line".into()
+            }
+        };
+        // a hidden layer's shapes can't be picked here either
+        let hidden = !self.doc.layers[li].visible;
+        let mut seen = std::collections::HashSet::new();
+        let mut lines: Vec<Line> = Vec::new();
+        let mut more = 0;
+        for s in self.doc.shapes.iter().filter(|s| s.layer == li) {
+            if !seen.insert(if s.group != 0 { s.group } else { -s.id }) {
+                continue;
+            }
+            if lines.len() >= MAX {
+                more += 1;
+                continue;
+            }
+            if s.group == 0 {
+                lines.push(Line { what: Named::Shape(s.id), ids: vec![s.id], label: kind(s), locked: s.locked || hidden, inner: false });
+                continue;
+            }
+            let members: Vec<&gburn_core::Shape> = self.doc.shapes.iter().filter(|o| o.group == s.group).collect();
+            // a group's name: the one typed for it, else its text's words, else the name its shapes share, else "Group"
+            let what = if let Some((_, n)) = self.doc.group_names.iter().find(|(g, n)| *g == s.group && !n.is_empty()) {
+                n.clone()
+            } else if let Some(t) = &s.text {
+                format!("“{}”", t.text.lines().next().unwrap_or(""))
+            } else if !s.name.is_empty() && members.iter().all(|o| o.name == s.name) {
+                s.name.clone()
+            } else {
+                "Group".into()
+            };
+            lines.push(Line { what: Named::Group(s.group), ids: members.iter().map(|o| o.id).collect(), label: format!("{what} · {}", members.len()), locked: hidden || members.iter().any(|o| o.locked), inner: false });
+            if self.group_open.contains(&s.group) {
+                for o in members.iter().take(MAX) {
+                    lines.push(Line { what: Named::Shape(o.id), ids: vec![o.id], label: kind(o), locked: o.locked || hidden, inner: true });
+                }
+            }
+        }
+        if lines.is_empty() {
+            ui.label(RichText::new(format!("      {}", tr("Nothing on this layer yet"))).color(theme::text_dim()).size(11.0));
+        }
+        for Line { what, ids, label, locked, inner } in lines {
+            // no drag on a phone or under a finger: there a swipe scrolls the page (the right-click menu moves lines instead)
+            let touch = self.phone || ui.input(|i| i.any_touches());
+            let (row, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), if touch { Sense::click() } else { Sense::click_and_drag() });
+            self.obj_rows.push((ids[0], row));
+            self.obj_targets.push((row, ids.clone(), li));
+            let picked = ids.iter().all(|id| self.sel.contains(id));
+            if picked {
+                ui.painter().rect_filled(row, 4.0, theme::accent().gamma_multiply(0.35));
+            } else if resp.hovered() {
+                ui.painter().rect_filled(row, 4.0, theme::raised_hover());
+            }
+            let x = row.min.x + if inner { 40.0 } else { 22.0 };
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(pos2(x, row.min.y), pos2(row.max.x - 6.0, row.max.y))).layout(egui::Layout::left_to_right(egui::Align::Center)));
+            child.style_mut().interaction.selectable_labels = false;
+            // a group folds out to its members; a shape gets a dot
+            if let Named::Group(g) = what {
+                let open = self.group_open.contains(&g);
+                if IconButton::new(if open { "chevron-down" } else { "chevron-right" }).tip("Show / hide what's in this group").size(12.0).tint(theme::text_dim()).show(&mut child).clicked() {
+                    match self.group_open.iter().position(|k| *k == g) {
+                        Some(p) => drop(self.group_open.remove(p)),
+                        None => self.group_open.push(g),
+                    }
+                }
+            } else {
+                child.add_space(4.0);
+            }
+            if self.obj_rename.as_ref().is_some_and(|r| r.0 == what) {
+                let was = match what {
+                    Named::Group(g) => self.doc.group_names.iter().find(|(k, _)| *k == g).map(|(_, n)| n.clone()).unwrap_or_default(),
+                    _ => self.doc.find(ids[0]).map(|s| s.name.clone()).unwrap_or_default(),
+                };
+                if let Some(name) = self.name_field(&mut child).filter(|n| *n != was) {
+                    self.snap_as("Name");
+                    match what {
+                        Named::Group(g) => {
+                            self.doc.group_names.retain(|(k, _)| *k != g);
+                            if !name.is_empty() {
+                                self.doc.group_names.push((g, name));
+                            }
+                        }
+                        _ => {
+                            for s in self.doc.shapes.iter_mut().filter(|s| ids.contains(&s.id)) {
+                                s.name = name.clone();
+                            }
+                        }
+                    }
+                    self.changed();
+                }
+                continue;
+            }
+            child.add(egui::Label::new(RichText::new(&label).size(12.0).color(if locked { theme::text_disabled() } else { theme::text() })).truncate());
+            if locked {
+                resp.on_hover_text("Locked or hidden: unlock it (Edit › Unlock All) or show its layer first");
+                continue;
+            }
+            let pick = |a: &mut Self| {
+                a.sel = ids.clone();
+                if a.layer != li {
+                    (a.layer, a.sub) = (li, 0);
+                }
+            };
+            let start_name = |a: &mut Self| {
+                let now = match what {
+                    Named::Group(g) => a.doc.group_names.iter().find(|(k, _)| *k == g).map(|(_, n)| n.clone()),
+                    _ => a.doc.find(ids[0]).map(|s| s.name.clone()),
+                };
+                a.obj_rename = Some((what, now.unwrap_or_default()));
+            };
+            if resp.drag_started() {
+                // what's dragged: the selection when this line is part of it, else this line alone
+                if !picked {
+                    pick(self);
+                }
+                self.obj_drag = true;
+            }
+            if resp.double_clicked() {
+                pick(self);
+                start_name(self);
+            } else if resp.clicked() {
+                let (shift, command) = ui.input(|i| (i.modifiers.shift, i.modifiers.command));
+                if command && picked {
+                    self.sel.retain(|id| !ids.contains(id));
+                } else if shift || command {
+                    for id in &ids {
+                        if !self.sel.contains(id) {
+                            self.sel.push(*id);
+                        }
+                    }
+                } else {
+                    pick(self);
+                }
+            }
+            let mut go: Option<&str> = None;
+            let mut to_layer = None;
+            resp.context_menu(|ui| {
+                // its layer, changed by name
+                for (k, l) in self.doc.layers.iter().enumerate().filter(|(k, _)| *k != li) {
+                    if ui.button(format!("→ {}", l.name)).clicked() {
+                        to_layer = Some(k);
+                        ui.close();
+                    }
+                }
+                ui.separator();
+                for (t, id) in [("Name", "name"), ("Zoom to Selection", "zoomsel"), ("Group", "group"), ("Ungroup", "ungroup"), ("Cut First (in its layer)", "cutfirst"), ("Cut Last (in its layer)", "cutlast")] {
+                    if ui.button(tr(t)).clicked() {
+                        go = Some(id);
+                        ui.close();
+                    }
+                }
+            });
+            if let Some(k) = to_layer {
+                if !picked {
+                    pick(self);
+                }
+                self.pending_cmd = Some(format!("layer:{k}"));
+            }
+            if let Some(id) = go {
+                // Group works on what's selected (several lines ⇧-clicked); the others on this line
+                if id != "group" || !picked {
+                    pick(self);
+                }
+                if id == "name" {
+                    start_name(self);
+                } else {
+                    self.pending_cmd = Some(id.into());
+                }
+            }
+            resp.on_hover_text("Click: select · ⇧-click: add · double-click: name it · drag onto a layer to move it there, or between lines to reorder");
+        }
+        if more > 0 {
+            ui.label(RichText::new(format!("      … {more} more")).color(theme::text_dim()).size(11.0));
         }
     }
 
@@ -18485,7 +18905,7 @@ pub const TOPICS: &[guide::Topic] = &[
     // cut settings
     (
         "Cut, score or engrave",
-        "Each layer has a mode: Line follows the outline (cut or score), Fill scans the inside (engrave). Click a layer to draw on it, or to move the selected shapes onto it.",
+        "Each layer has a mode: Line follows the outline (cut or score), Fill scans the inside (engrave). Click a layer to work on it. The arrow on its row lists its groups and shapes: drag one onto another layer to move it there.",
         "",
     ),
     (
@@ -18494,7 +18914,7 @@ pub const TOPICS: &[guide::Topic] = &[
         "",
     ),
     ("Show, hide or skip a layer", "On the layer's row: the eye shows or hides it in the design (hidden shapes can't be picked); the switch is Output: on = sent to the laser, off = designed only. Both are in the layer settings too.", ""),
-    ("Edit every layer setting in one window", "Double-click a layer, or Laser › Cut Settings Editor.", "cuts"),
+    ("Edit every layer setting in one window", "The settings button on the layer's row, or Laser › Cut Settings Editor.", "cuts"),
     ("See the kerf", "A Line layer with a kerf shows the offset outline dashed on the canvas: what the beam's centre will follow.", ""),
     ("Kerf, tabs and cut order", "On a Line layer: Kerf offset grows (+) or shrinks (−) the cut by half the beam; Tabs leaves bridges so parts stay put; Inner first cuts holes before outlines.", ""),
     ("Change the cut order", "Layers cut in the order of the list, top first. The ▲ ▼ beside the layer name move it; × removes an empty layer. Inside a layer, Inner first cuts holes before outlines.", "layer-down"),
@@ -19056,6 +19476,132 @@ mod tests {
             click(&mut a, &mut frame, pos2(r.left() + r.width() * fx, r.center().y), PointerButton::Primary);
             assert_eq!(a.layer, 1, "a click {k} ({fx} along the row) didn't pick the layer");
         }
+        // the fold-out list under a layer: a row per group / shape; a click selects the whole group, nothing moves layer
+        a.sel.clear();
+        let on0: Vec<i32> = a.doc.shapes.iter().filter(|s| s.layer == 0).map(|s| s.id).take(2).collect();
+        assert_eq!(on0.len(), 2, "the sample has shapes on its first layer");
+        let g = a.doc.group(&on0);
+        a.layer = 1;
+        a.run(&ctx, "layeropen:0");
+        frame(&mut a, vec![]);
+        let (first, r) = *a.obj_rows.iter().find(|(id, _)| on0.contains(id)).expect("the group has a row");
+        assert_eq!(a.obj_rows.iter().filter(|(id, _)| on0.contains(id)).count(), 1, "a group is one row");
+        click(&mut a, &mut frame, r.center(), PointerButton::Primary);
+        assert!(on0.iter().all(|id| a.sel.contains(id)) && a.sel.len() == on0.len(), "a click on the row selects the group: {:?}", a.sel);
+        assert_eq!(a.layer, 0, "its layer becomes the current one");
+        assert!(a.doc.shapes.iter().filter(|s| s.group == g).all(|s| s.layer == 0), "nothing changed layer");
+        assert!(first == on0[0] || first == on0[1]);
+        // a click on another layer's row picks that layer and leaves the selected shapes where they are
+        let r = a.layer_rows[1];
+        click(&mut a, &mut frame, pos2(r.left() + r.width() * 0.3, r.center().y), PointerButton::Primary);
+        assert_eq!(a.layer, 1);
+        assert!(on0.iter().all(|id| a.doc.find(*id).unwrap().layer == 0), "a click on a layer row moved the selection");
+        // dragging the group's line onto that layer's row moves the whole group there; dragged back, it returns
+        for (to, want) in [(1usize, 1usize), (0, 0)] {
+            let (_, from) = *a.obj_rows.iter().find(|(id, _)| on0.contains(id)).expect("the group has a row");
+            let (from, to) = (from.center(), a.layer_rows[to].center());
+            frame(&mut a, vec![egui::Event::PointerMoved(from)]);
+            frame(&mut a, vec![egui::Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Default::default() }]);
+            for k in 1..=5 {
+                frame(&mut a, vec![egui::Event::PointerMoved(from + (to - from) * (k as f32 / 5.0))]);
+            }
+            frame(&mut a, vec![egui::Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Default::default() }]);
+            frame(&mut a, vec![]);
+            assert!(on0.iter().all(|id| a.doc.find(*id).unwrap().layer == want), "the drag to layer {want} didn't move the group");
+            a.layer_open = vec![0, 1];
+            frame(&mut a, vec![]);
+        }
+        // dragged onto the lower half of another line: it goes right after that one in the drawing order
+        let lone: Vec<i32> = a.doc.shapes.iter().filter(|s| s.layer == 0 && s.group == 0).map(|s| s.id).take(3).collect();
+        assert_eq!(lone.len(), 3);
+        let row_of = |a: &App, id: i32| a.obj_rows.iter().find(|(k, _)| *k == id).unwrap().1;
+        let (from, to) = (row_of(&a, lone[0]).center(), row_of(&a, lone[2]).center() + vec2(0.0, 6.0));
+        frame(&mut a, vec![egui::Event::PointerMoved(from)]);
+        frame(&mut a, vec![egui::Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Default::default() }]);
+        for k in 1..=5 {
+            frame(&mut a, vec![egui::Event::PointerMoved(from + (to - from) * (k as f32 / 5.0))]);
+        }
+        frame(&mut a, vec![egui::Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Default::default() }]);
+        frame(&mut a, vec![]);
+        let at = |a: &App, id: i32| a.doc.shapes.iter().position(|s| s.id == id).unwrap();
+        assert_eq!(at(&a, lone[0]), at(&a, lone[2]) + 1, "the dragged line sits right after the one it was dropped on");
+        assert!(at(&a, lone[1]) < at(&a, lone[2]));
+        a.layer_open = vec![0];
+        frame(&mut a, vec![]);
+        // the group folds out to its members; a member's line selects just that shape
+        let rows = a.obj_rows.len();
+        a.group_open.push(g);
+        frame(&mut a, vec![]);
+        assert_eq!(a.obj_rows.len(), rows + 2, "the group's two shapes are listed under it");
+        let (_, r) = *a.obj_rows.iter().rfind(|(id, _)| *id == on0[1]).unwrap();
+        click(&mut a, &mut frame, r.center(), PointerButton::Primary);
+        assert_eq!(a.sel, vec![on0[1]], "a member's line selects that shape");
+        // names: a group's is kept with the design and doesn't rename its shapes; a layer's is typed on its row
+        a.obj_rename = Some((Named::Group(g), "Lid".into()));
+        frame(&mut a, vec![]);
+        frame(&mut a, vec![egui::Event::Key { key: Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }]);
+        frame(&mut a, vec![]);
+        assert_eq!(a.doc.group_names, vec![(g, "Lid".to_string())], "the group is named");
+        // a named group's number is never handed to another group, and its name goes when it is ungrouped
+        let other: Vec<i32> = a.doc.shapes.iter().filter(|s| s.group == 0).map(|s| s.id).take(2).collect();
+        let mut d = a.doc.clone();
+        d.ungroup(&on0);
+        assert!(d.group_names.is_empty(), "an ungrouped group keeps no name");
+        d.group_names.push((g, "Old".into()));
+        assert_ne!(d.group(&other), g, "a new group took a named group's number");
+        // a drop that changes nothing leaves no undo step
+        let steps = a.undo.len();
+        a.sel = on0.clone();
+        a.run(&ctx, "layer:0");
+        assert_eq!(a.undo.len(), steps, "moving shapes to the layer they are on made an undo step");
+        assert!(a.doc.find(on0[0]).unwrap().name != "Lid", "its shapes keep their own names");
+        assert!(Document::from_json(&a.doc.to_json()).unwrap().group_names == a.doc.group_names, "saved with the design");
+        a.obj_rename = Some((Named::Layer(1), "Deep cut".into()));
+        frame(&mut a, vec![]);
+        frame(&mut a, vec![egui::Event::Key { key: Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }]);
+        frame(&mut a, vec![]);
+        assert_eq!(a.doc.layers[1].name, "Deep cut", "the layer is named on its row");
+        a.run(&ctx, "layeropen:0");
+        frame(&mut a, vec![]);
+        assert!(a.obj_rows.is_empty(), "folded again");
+        // Align › to the bed: two shapes both go to the bed's left edge; to the shape: the second joins the first
+        let two: Vec<i32> = a.doc.shapes.iter().filter(|s| s.group == 0).map(|s| s.id).take(2).collect();
+        let x0 = |a: &App, id: i32| a.doc.bounds_of(&[id]).x0;
+        (a.sel, a.sel_anchor) = (two.clone(), Some(two[0]));
+        a.run(&ctx, "alignto");
+        assert!(a.align_bed);
+        a.run(&ctx, "align:left");
+        assert!(x0(&a, two[0]).abs() < 1e-6 && x0(&a, two[1]).abs() < 1e-6, "both at the bed's left edge");
+        a.run(&ctx, "alignto");
+        a.doc.transform(&[two[0]], &Affine::translate(30.0, 0.0));
+        a.run(&ctx, "align:left");
+        assert!((x0(&a, two[1]) - 30.0).abs() < 1e-6 && (x0(&a, two[0]) - 30.0).abs() < 1e-6, "the second lines up with the first");
+        // the side tabs: a saved order is read back only when whole; Reset Layout puts everything back
+        assert_eq!(tab_order_from("2,0,1"), Some([2, 0, 1]));
+        assert_eq!(tab_order_from("2,2,1"), None);
+        (a.tab_order, a.side_hidden) = ([2, 0, 1], true);
+        a.run(&ctx, "resetlayout");
+        assert!(a.tab_order == [0, 1, 2] && !a.side_hidden);
+        // a real drag: the Laser tab pulled to the far left ends up first, and a plain click still picks a tab
+        frame(&mut a, vec![]);
+        let from = a.tour_rects[4].center();
+        let to = pos2(a.tour_rects[2].left() + 12.0, from.y);
+        frame(&mut a, vec![egui::Event::PointerMoved(from)]);
+        frame(&mut a, vec![egui::Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Default::default() }]);
+        for k in 1..=6 {
+            frame(&mut a, vec![egui::Event::PointerMoved(from + (to - from) * (k as f32 / 6.0))]);
+        }
+        frame(&mut a, vec![]);
+        frame(&mut a, vec![egui::Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Default::default() }]);
+        frame(&mut a, vec![]);
+        assert_eq!(a.tab_order, [2, 0, 1], "the Laser tab was dragged to the front");
+        a.side_tab = 0;
+        let r = a.tour_rects[4];
+        click(&mut a, &mut frame, r.center(), PointerButton::Primary);
+        assert_eq!(a.side_tab, 2, "a click on a tab still opens it");
+        a.side_tab = 0;
+        frame(&mut a, vec![]);
+        a.sel.clear();
         for fx in [0.3f32, 0.6] {
             let r = a.layer_rows[1];
             click(&mut a, &mut frame, pos2(r.left() + r.width() * fx, r.center().y), PointerButton::Secondary);

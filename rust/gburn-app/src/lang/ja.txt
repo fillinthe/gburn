@@ -1056,13 +1056,13 @@ Select closed shapes, Draw › Turn Shapes into a Picture: they become a picture
 Engrave a relief (3D) on a fibre laser	ファイバーレーザーでレリーフ(3D)を彫る
 Put a greyscale picture on an Image layer, Image mode › 3D slices, and Passes = the number of depth levels (10–30). Each pass burns everything darker than its level, so the darkest parts get every pass and go deepest.	グレースケール画像を画像レイヤーに置き、画像モード › 3D スライス、パス数 = 深さの段数(10–30)。各パスはその段より暗い部分をすべて加工するので、最も暗い部分はすべてのパスを受けて一番深くなります。
 Cut, score or engrave	カット、スコア、彫刻
-Each layer has a mode: Line follows the outline (cut or score), Fill scans the inside (engrave). Click a layer to draw on it, or to move the selected shapes onto it.	各レイヤーにはモードがあります:ライン は輪郭をなぞり(カットまたはスコア)、塗りつぶし は内側をスキャンします(彫刻)。レイヤーをクリックするとそこに描画するか、選択した図形をそのレイヤーへ移動します。
+Each layer has a mode: Line follows the outline (cut or score), Fill scans the inside (engrave). Click a layer to work on it. The arrow on its row lists its groups and shapes: drag one onto another layer to move it there.	各レイヤーにはモードがあります。ラインは輪郭をなぞり（切断またはけがき）、塗りつぶしは内側を走査します（彫刻）。レイヤーをクリックするとそのレイヤーで作業できます。行の矢印でグループと図形の一覧が開き、別のレイヤーへドラッグすると移動できます。
 Set speed and power	速度と出力を設定する
 The Layer settings in the panel: speed in mm/s, power in % of the machine's maximum, passes, and for Fill the line interval (DPI) and scan angle. Changes apply at once; ⌘Z undoes them.	パネルのレイヤー設定:速度は mm/s、出力はマシン最大値の %、パス数、塗りつぶしではライン間隔 (DPI) とスキャン角度。変更はすぐに反映され、⌘Z で元に戻せます。
 Show, hide or skip a layer	レイヤーを表示・非表示・スキップする
 On the layer's row: the eye shows or hides it in the design (hidden shapes can't be picked); the switch is Output: on = sent to the laser, off = designed only. Both are in the layer settings too.	レイヤーの行で:目のアイコンはデザイン上の表示 / 非表示(非表示の図形は選択できません)。スイッチは 出力する:オン = レーザーに送る、オフ = デザインのみ。どちらもレイヤー設定にもあります。
 Edit every layer setting in one window	すべてのレイヤー設定を 1 つのウィンドウで編集する
-Double-click a layer, or Laser › Cut Settings Editor.	レイヤーをダブルクリック、または レーザー › カット設定エディター。
+The settings button on the layer's row, or Laser › Cut Settings Editor.	レイヤーの行にある設定ボタン、またはレーザー › カット設定エディター。
 See the kerf	カーフを確認する
 A Line layer with a kerf shows the offset outline dashed on the canvas: what the beam's centre will follow.	カーフを設定したラインレイヤーは、ビームの中心が通るオフセット輪郭をキャンバス上に破線で表示します。
 Kerf, tabs and cut order	カーフ、タブ、カット順
@@ -1220,3 +1220,7 @@ Cardboard, paper	段ボール、紙
 Slate, painted tile	スレート、塗装タイル
 Anodised aluminium	アルマイト
 Glass, mirror, acrylic	ガラス、鏡、アクリル
+Nothing on this layer yet	このレイヤーにはまだ何もありません
+Aligning to: the Shape Picked First	整列の基準: 最初に選んだ図形
+Aligning to: the Bed	整列の基準: ベッド
+Reset Layout	レイアウトをリセット

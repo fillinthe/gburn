@@ -1056,13 +1056,13 @@ Select closed shapes, Draw › Turn Shapes into a Picture: they become a picture
 Engrave a relief (3D) on a fibre laser	Een reliëf (3D) graveren met een fiberlaser
 Put a greyscale picture on an Image layer, Image mode › 3D slices, and Passes = the number of depth levels (10–30). Each pass burns everything darker than its level, so the darkest parts get every pass and go deepest.	Zet een grijstintenafbeelding op een Beeld-laag, Beeldmodus › 3D-lagen, en Passes = het aantal diepteniveaus (10–30). Elke pass brandt alles wat donkerder is dan zijn niveau, dus de donkerste delen krijgen elke pass en gaan het diepst.
 Cut, score or engrave	Snijden, rillen of graveren
-Each layer has a mode: Line follows the outline (cut or score), Fill scans the inside (engrave). Click a layer to draw on it, or to move the selected shapes onto it.	Elke laag heeft een modus: Lijn volgt de omtrek (snijden of rillen), Vullen scant de binnenkant (graveren). Klik op een laag om erop te tekenen, of om de geselecteerde vormen ernaartoe te verplaatsen.
+Each layer has a mode: Line follows the outline (cut or score), Fill scans the inside (engrave). Click a layer to work on it. The arrow on its row lists its groups and shapes: drag one onto another layer to move it there.	Elke laag heeft een modus: Lijn volgt de omtrek (snijden of ritsen), Vulling scant de binnenkant (graveren). Klik op een laag om erop te werken. De pijl op de rij toont de groepen en vormen: sleep er een naar een andere laag om die daarheen te verplaatsen.
 Set speed and power	Snelheid en vermogen instellen
 The Layer settings in the panel: speed in mm/s, power in % of the machine's maximum, passes, and for Fill the line interval (DPI) and scan angle. Changes apply at once; ⌘Z undoes them.	De laaginstellingen in het paneel: snelheid in mm/s, vermogen in % van het maximum van de machine, passes, en voor Vullen de lijnafstand (DPI) en scanhoek. Wijzigingen gelden meteen; ⌘Z maakt ze ongedaan.
 Show, hide or skip a layer	Een laag tonen, verbergen of overslaan
 On the layer's row: the eye shows or hides it in the design (hidden shapes can't be picked); the switch is Output: on = sent to the laser, off = designed only. Both are in the layer settings too.	Op de rij van de laag: het oog toont of verbergt haar in het ontwerp (verborgen vormen kunnen niet gekozen worden); de schakelaar is Uitvoer: aan = naar de laser gestuurd, uit = alleen ontworpen. Beide staan ook in de laaginstellingen.
 Edit every layer setting in one window	Alle laaginstellingen in één venster bewerken
-Double-click a layer, or Laser › Cut Settings Editor.	Dubbelklik op een laag, of Laser › Snij-instellingen.
+The settings button on the layer's row, or Laser › Cut Settings Editor.	De instellingenknop op de rij van de laag, of Laser › Editor voor snij-instellingen.
 See the kerf	De kerf zien
 A Line layer with a kerf shows the offset outline dashed on the canvas: what the beam's centre will follow.	Een Lijn-laag met een kerf toont de verschoven omtrek gestippeld op het canvas: wat het midden van de straal zal volgen.
 Kerf, tabs and cut order	Kerf, bruggetjes en snijvolgorde
@@ -1220,3 +1220,7 @@ Cardboard, paper	Karton, papier
 Slate, painted tile	Leisteen, geverfde tegel
 Anodised aluminium	Geanodiseerd aluminium
 Glass, mirror, acrylic	Glas, spiegel, acryl
+Nothing on this layer yet	Nog niets op deze laag
+Aligning to: the Shape Picked First	Uitlijnen op: de eerst gekozen vorm
+Aligning to: the Bed	Uitlijnen op: het bed
+Reset Layout	Indeling herstellen
