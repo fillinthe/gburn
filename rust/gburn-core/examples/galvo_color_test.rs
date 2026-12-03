@@ -6,15 +6,16 @@ use gburn_core::{default_layer, geom, pt, Document, Mode};
 // (row name, pulse ns, kHz, speed mm/s, interval mm, powers %)
 type Row = (&'static str, u32, f64, f64, f64, [f64; 3]);
 const ROWS: [Row; 4] = [
-    ("White", 200, 40.0, 1500.0, 0.03, [10.0, 20.0, 30.0]),
-    ("Grey", 20, 250.0, 1000.0, 0.02, [20.0, 40.0, 60.0]),
-    ("Dark", 4, 500.0, 600.0, 0.01, [30.0, 50.0, 70.0]),
-    ("Black", 2, 900.0, 300.0, 0.01, [30.0, 50.0, 70.0]),
+    // round 2 (2026-12-02): round 1's white row (1500 mm/s, 0.03 mm, 10-30 %) came out dark grey on a MacBook, all three alike
+    ("White", 200, 40.0, 3000.0, 0.05, [5.0, 8.0, 12.0]),
+    ("Grey", 20, 250.0, 2000.0, 0.03, [10.0, 20.0, 30.0]),
+    ("Dark", 4, 500.0, 1200.0, 0.02, [15.0, 25.0, 35.0]),
+    ("Black", 2, 900.0, 600.0, 0.02, [15.0, 25.0, 35.0]),
 ];
 
 fn main() {
     let out = std::env::args().nth(1).unwrap_or_else(|| "Aurora colour test.gburn".into());
-    let (size, gap) = (4.0, 2.0);
+    let (size, gap) = (1.5, 1.0); // small: it goes on the underside of a MacBook
     let mut d = Document::default();
     d.name = "Aurora colour test".into();
     d.bed = [110.0, 110.0];
@@ -48,8 +49,8 @@ fn main() {
             d.add(square(x, y, size), k);
         }
     }
-    // orientation: a 1 mm square beside the top-left block, burnt like the faintest white block
-    d.add(square(x0 - gap - 1.0, top - 1.0, 1.0), 0);
+    // orientation: a 0.5 mm square beside the top-left block, burnt like the faintest white block
+    d.add(square(x0 - gap - 0.5, top - 0.5, 0.5), 0);
     d.notes = "Colour test, anodised aluminium, MOPA. Rows top to bottom: White (200 ns 40 kHz), Grey (20 ns 250 kHz), \
 Dark (4 ns 500 kHz), Black (2 ns 900 kHz). Columns left to right = rising power (layer names list each). \
 The small square marks the top-left. Frame first; turn layers' Output off to run one row at a time."

@@ -1496,7 +1496,7 @@ dependencies = [
 
 [[package]]
 name = "gburn-app"
-version = "0.4.17"
+version = "0.4.18"
 dependencies = [
  "chrono",
  "eframe",
@@ -1522,7 +1522,7 @@ dependencies = [
 
 [[package]]
 name = "gburn-core"
-version = "0.4.17"
+version = "0.4.18"
 dependencies = [
  "barcoders",
  "datamatrix",
@@ -1536,7 +1536,7 @@ dependencies = [
 
 [[package]]
 name = "gburn-link"
-version = "0.4.17"
+version = "0.4.18"
 dependencies = [
  "tungstenite",
 ]

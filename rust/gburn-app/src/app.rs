@@ -1022,6 +1022,8 @@ pub struct App {
     pending_cmd: Option<String>,
     /// the unsaved-changes prompt's command, run once the account save comes back
     after_cloud_save: Option<String>,
+    /// when a save to the account went out and hasn't been answered (quit and open wait for it)
+    cloud_saving: Option<f64>,
     /// the plan's stroke box, by plan key (`job_overhang`)
     plan_box: std::cell::Cell<Option<(u64, gburn_core::Rect)>>,
     /// a command waiting on "Discard unsaved changes?" (new, open, recent:i, template:i, designopen:id, quit)
@@ -1136,6 +1138,9 @@ fn bed_grid(major: bool) -> Color32 {
 fn bed_edge() -> Color32 {
     Color32::from_gray(if theme::is_light() { 0x8a } else { 0x66 })
 }
+
+const ALIGNS: [(&str, &str); 7] =
+    [("Left", "align:left"), ("Centre", "align:hcenter"), ("Right", "align:right"), ("Top", "align:top"), ("Middle", "align:vcenter"), ("Bottom", "align:bottom"), ("Centres", "align:centre")];
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
@@ -1698,6 +1703,7 @@ impl App {
             tour_rects: [Rect::NOTHING; 6],
             pending_cmd: None,
             after_cloud_save: None,
+            cloud_saving: None,
             plan_box: std::cell::Cell::new(None),
             confirm: None,
             confirmed: false,
@@ -2249,6 +2255,18 @@ impl App {
         self.finish_warp(); // any command ends a warp in progress
                             // replacing the design or closing with unsaved work (or a job running) asks first
         let replaces = matches!(cmd, "new" | "open" | "quit") || ["recent:", "template:", "designopen:", "openpath:"].iter().any(|p| cmd.starts_with(p));
+        // a save to the account is on its way: nothing quits or replaces the design until it lands (owner 2026-12-02:
+        // "if I am saving I should not be able to quit"). Quit then goes ahead by itself; a failed save keeps GBurn open.
+        // ponytail: a save with no answer holds for 30 s, then quit works again
+        if replaces && self.cloud_saving.is_some_and(|at| t - at < 30.0) {
+            if cmd == "quit" {
+                self.after_cloud_save = Some("quit".into());
+                self.status = "Finishing the save, then GBurn quits…".into();
+            } else {
+                self.status = "Still saving to your account: try again in a moment".into();
+            }
+            return;
+        }
         if replaces && !std::mem::take(&mut self.confirmed) && (self.gen != self.saved_gen || (cmd == "quit" && self.job_running())) {
             self.confirm = Some(cmd.to_string());
             return;
@@ -6875,14 +6893,21 @@ impl App {
                 _ => rfd::FileDialog::new().add_filter("GBurn design", &["gburn"]).set_file_name(format!("{}.gburn", self.name)).save_file(),
             };
             if let Some(p) = path {
-                match std::fs::write(&p, json) {
+                // written beside the file, then swapped in: a crash or a full disk mid-save leaves the old file whole
+                let tmp = p.with_file_name(format!(".{}.saving", p.file_name().map_or("design".into(), |n| n.to_string_lossy().into_owned())));
+                // (a folder that refuses the temporary file or the swap: written straight over, as before; never for a full disk)
+                let swapped = std::fs::write(&tmp, &json).and_then(|()| std::fs::rename(&tmp, &p));
+                match swapped.or_else(|e| if e.kind() == std::io::ErrorKind::PermissionDenied { std::fs::write(&p, &json) } else { Err(e) }) {
                     Ok(()) => {
                         self.name = p.file_stem().map_or(self.name.clone(), |n| n.to_string_lossy().into_owned());
                         self.file = Some(p.clone());
                         remember_file(&p);
                         self.saved(&format!("Saved {}", p.display()));
                     }
-                    Err(e) => self.status = format!("Couldn't save: {e}"),
+                    Err(e) => {
+                        let _ = std::fs::remove_file(&tmp);
+                        self.status = format!("Couldn't save: {e}");
+                    }
                 }
             }
         }
@@ -7092,12 +7117,14 @@ impl App {
         let folder = if self.cloud_id.is_empty() { Some("") } else { None };
         self.cloud.save_project(ctx, &self.cloud_id.clone(), &self.name.clone(), folder, &self.doc.to_json());
         self.status = "Saving to your account…".into();
+        self.cloud_saving = Some(now(ctx));
     }
 
     fn account_tick(&mut self, ctx: &egui::Context) {
         for ev in self.cloud.poll(ctx) {
             match ev {
                 Reply::Saved { id, name } => {
+                    self.cloud_saving = None;
                     self.cloud_id = id;
                     self.name = name.clone();
                     self.saved(&format!("Saved to your account: {name}"));
@@ -7115,7 +7142,10 @@ impl App {
                 }
                 Reply::Projects(list) => self.designs = list,
                 Reply::RequestSent(r) => self.help.on_reply(r),
-                Reply::Error(e) if !e.is_empty() && e != "sign in required" => {
+                // signed out: the save didn't go, so nothing is on its way to wait for
+                Reply::Error(e) if e == "sign in required" => self.cloud_saving = None,
+                Reply::Error(e) if !e.is_empty() => {
+                    self.cloud_saving = None;
                     self.after_cloud_save = None;
                     self.status = e;
                 }
@@ -7511,6 +7541,7 @@ impl App {
     /// Where working dialogs sit (GCarve's way): the canvas's top right corner, the side panel and canvas still live.
     /// the drawing tool's own settings in a strip at the canvas's top left (the Rectangle's corner radius)
     /// The tool options bar above the drawing (like GCarve's): the tool's icon and name, its settings, how to use it.
+    // (the menus and the selection bar list these)
     fn tool_options(&mut self, ui: &mut egui::Ui) {
         let Some(d) = TOOLS.iter().find(|d| d.tool == self.tool) else { return };
         let tint = theme::tool_color(match d.tool {
@@ -7560,6 +7591,24 @@ impl App {
                                 self.apply_size();
                             }
                             ui.separator();
+                            // owner 2026-12-02: "where are my alignment tools? I need to center stuff"
+                            if ui.available_width() > 250.0 {
+                                if ui.add(widgets::Button::new(tr("Centre on the Bed"))).clicked() {
+                                    self.pending_cmd = Some("center".into());
+                                }
+                                ui.menu_button(tr("Align"), |ui| {
+                                    widgets::menu_style(ui.style_mut());
+                                    for (label, id) in ALIGNS {
+                                        if widgets::menu_item(ui, tr(label), "").clicked() {
+                                            self.pending_cmd = Some(id.into());
+                                            ui.close();
+                                        }
+                                    }
+                                })
+                                .response
+                                .on_hover_text("One shape lines up with the bed; several line up with the one you picked first");
+                                ui.separator();
+                            }
                         }
                     }
                     _ => {}
@@ -8953,6 +9002,8 @@ impl App {
                 ("Ungroup", "⇧⌘G", "ungroup", has_sel),
                 ("Lock", "⌘L", "lock", has_sel),
                 ("Unlock all", "⇧⌘L", "unlockall", self.doc.shapes.iter().any(|s| s.locked)),
+                ("Centre on the Bed", "", "center", has_sel),
+                ("Align Centres", "", "align:centre", self.sel.len() > 1),
             ] {
                 if ui.add_enabled_ui(on, |ui| widgets::menu_item(ui, label, key)).inner.clicked() {
                     menu_cmd = Some(id.into());
@@ -9693,17 +9744,10 @@ impl App {
             m.item("Two-Point Rotate / Scale", "⌘2", sel > 0, "twopoint");
             m.item("Rotate 90° Right", "", sel > 0, "rot-90");
             m.sep();
-            m.enabled(sel > 1, |m| {
+            // one shape (or group) lines up with the bed; two or more with the one picked first
+            m.enabled(sel > 0, |m| {
                 m.sub("Align", |m| {
-                    for (label, id) in [
-                        ("Left", "align:left"),
-                        ("Centre", "align:hcenter"),
-                        ("Right", "align:right"),
-                        ("Top", "align:top"),
-                        ("Middle", "align:vcenter"),
-                        ("Bottom", "align:bottom"),
-                        ("Centres", "align:centre"),
-                    ] {
+                    for (label, id) in ALIGNS {
                         m.item(label, "", true, id);
                     }
                     m.sep();
@@ -10220,6 +10264,8 @@ impl App {
                 child.visuals_mut().override_text_color = Some(Color32::WHITE);
             }
             let name_rect = Rect::from_min_max(row.min, pos2(row.max.x - 110.0, row.max.y));
+            // right-click anywhere on the row (made first, so the name, eye and switch still get their own clicks)
+            let whole = ui.interact(row, ui.id().with(("layerrow", i)), Sense::click());
             let pick = ui.interact(name_rect, ui.id().with(("layer", i)), Sense::click());
             if pick.clicked() && ui.input(|inp| inp.modifiers.shift) {
                 // ⇧-click: select everything on this layer
@@ -10231,25 +10277,32 @@ impl App {
                 *cmd = Some(format!("layer:{i}"));
                 self.show_cuts = true;
             }
-            pick.context_menu(|ui| {
+            let has_clip = self.layer_clip.is_some();
+            let mut picked: Option<String> = None;
+            let mut menu = |ui: &mut egui::Ui| {
                 let mut go = |ui: &mut egui::Ui, label: &str, id: &str| {
                     if ui.button(tr(label)).clicked() {
-                        *cmd = Some(format!("layer:{i}"));
-                        self.pending_cmd = Some(id.to_string());
+                        picked = Some(id.to_string());
                         ui.close();
                     }
                 };
                 go(ui, "Select its shapes", &format!("sellayer:{i}"));
                 go(ui, "Duplicate the layer", "layerdup");
                 go(ui, "Copy settings", "layercopy");
-                if self.layer_clip.is_some() {
+                if has_clip {
                     go(ui, "Paste", "layerpaste");
                 }
                 go(ui, "Make default", "layerdefsave");
                 go(ui, "Cut earlier", "layer-up");
                 go(ui, "Cut later", "layer-down");
                 go(ui, "Remove the layer", "layer-del");
-            });
+            };
+            whole.context_menu(&mut menu);
+            pick.context_menu(&mut menu);
+            if let Some(id) = picked {
+                *cmd = Some(format!("layer:{i}"));
+                self.pending_cmd = Some(id);
+            }
             pick.on_hover_text(if self.sel.is_empty() {
                 "Click: draw on this layer · ⇧-click: select its shapes"
             } else {
@@ -10507,7 +10560,7 @@ impl App {
             let r = ui.add(widgets::field(&mut l.name).desired_width(120.0));
             changed |= r.changed();
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if IconButton::new("x").tip("Remove this layer (when empty)").size(14.0).show(ui).clicked() {
+                if IconButton::new("x").tip("Remove this layer and its shapes (Undo brings them back)").size(14.0).show(ui).clicked() {
                     self.pending_cmd = Some("layer-del".into());
                 }
                 if IconButton::new("chevron-down").tip("Cut later: move the layer down").size(14.0).show(ui).clicked() {
@@ -12500,7 +12553,10 @@ impl App {
                 }
             }
             #[cfg(not(target_os = "macos"))]
-            if self.gen != self.saved_gen || self.job_running() {
+            if self.cloud_saving.is_some() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.pending_cmd = Some("quit".into()); // waits for the save, then closes
+            } else if self.gen != self.saved_gen || self.job_running() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.confirm = Some("quit".into());
             }
@@ -16435,6 +16491,18 @@ impl App {
         if self.doc.layers.len() != layers0 || self.doc.shapes.len() != shapes0 {
             return Err("layer delete didn't undo".into());
         }
+        // a save to the account in flight holds Quit until it lands (and New / Open are refused meanwhile)
+        self.cloud_saving = Some(now(&ctx));
+        self.run(&ctx, "quit");
+        if self.quitting || self.after_cloud_save.as_deref() != Some("quit") {
+            return Err("quit went through mid-save".into());
+        }
+        let shapes = self.doc.shapes.len();
+        self.run(&ctx, "new");
+        if self.doc.shapes.len() != shapes || self.confirm.is_some() {
+            return Err("new went through mid-save".into());
+        }
+        (self.cloud_saving, self.after_cloud_save) = (None, None);
         // variables: a name in a size box, one variable built on another, and a loop that ends
         self.doc.vars = vec![("gap".into(), "3mm".into()), ("Wide".into(), "gap * 2 + 1in".into()), ("a".into(), "b".into()), ("b".into(), "a".into())];
         let wide = self.parse_mm("wide + 1mm");

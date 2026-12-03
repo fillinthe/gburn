@@ -2,6 +2,13 @@
 
 Every GBurn release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gburn/releases).
 
+## 0.4.18
+
+- **Centre and Align are easier to find.** Centre on the Bed and Align sit in the bar above the drawing and in the right-click menu. Align works on a single shape too: it lines up with the bed.
+- **Layer menu on the whole row.** Right-click anywhere on a layer row for its menu, Remove included. Removing a layer takes its shapes with it; Undo brings them back.
+- **Quit waits for a save.** While a design is saving to your account, Quit waits for it to finish and New / Open are held back. If the save fails, GBurn stays open.
+- **Safer file saves.** A design is written beside the old file and swapped in, so a crash or a full disk can't leave a half-written file.
+
 ## 0.4.17
 
 - **Update checks every hour.** GBurn now looks for a new version every hour while it stays open, not only when it starts, so the Update ready button shows up without a restart.
