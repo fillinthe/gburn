@@ -1188,3 +1188,35 @@ Light	Licht
 Match the system	Zoals het systeem
 Machine type	Machinetype
 Firmware	Firmware
+Crop…	Bijsnijden…
+Remove background	Achtergrond verwijderen
+Material look…	Materiaal-look…
+Box Maker	Dozenmaker
+Box Maker…	Dozenmaker…
+A finger-jointed box as flat panels, laid out on the bed	Een doos met vingerverbindingen als vlakke panelen, op het bed gelegd
+With a lid	Met deksel
+Sizes are the inside	Maten zijn binnenmaten
+Make the box	Doos maken
+Living Hinge	Buigscharnier
+Living Hinge…	Buigscharnier…
+Rows of cuts across the selected shape's box, so the board bends there	Rijen sneden over het kader van de gekozen vorm, zodat de plaat daar buigt
+Cuts run across (bends the other way)	Sneden dwars (buigt de andere kant op)
+Add the hinge	Scharnier toevoegen
+Crop the Picture	Afbeelding bijsnijden
+Remove the Picture's Background	Achtergrond van de afbeelding verwijderen
+Depth	Diepte
+Material thickness	Materiaaldikte
+Finger width	Vingerbreedte
+Looser fit	Lossere passing
+Between rows	Tussen rijen
+Cut length	Snedelengte
+Left between cuts	Brug tussen sneden
+Every	Elke
+Angle °	Hoek °
+Light wood (birch, maple)	Licht hout (berken, esdoorn)
+Dark wood (walnut, cherry)	Donker hout (walnoot, kersen)
+Leather, cork	Leer, kurk
+Cardboard, paper	Karton, papier
+Slate, painted tile	Leisteen, geverfde tegel
+Anodised aluminium	Geanodiseerd aluminium
+Glass, mirror, acrylic	Glas, spiegel, acryl

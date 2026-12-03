@@ -1188,3 +1188,35 @@ Light	Clair
 Match the system	Comme le système
 Machine type	Type de machine
 Firmware	Firmware
+Crop…	Rogner…
+Remove background	Supprimer le fond
+Material look…	Aspect du matériau…
+Box Maker	Créateur de boîtes
+Box Maker…	Créateur de boîtes…
+A finger-jointed box as flat panels, laid out on the bed	Une boîte à queues droites en panneaux plats, disposés sur le plateau
+With a lid	Avec couvercle
+Sizes are the inside	Dimensions intérieures
+Make the box	Créer la boîte
+Living Hinge	Charnière souple
+Living Hinge…	Charnière souple…
+Rows of cuts across the selected shape's box, so the board bends there	Des rangées de coupes sur le cadre de la forme choisie, pour que la planche plie à cet endroit
+Cuts run across (bends the other way)	Coupes en travers (plie dans l'autre sens)
+Add the hinge	Ajouter la charnière
+Crop the Picture	Rogner l'image
+Remove the Picture's Background	Supprimer le fond de l'image
+Depth	Profondeur
+Material thickness	Épaisseur du matériau
+Finger width	Largeur des doigts
+Looser fit	Jeu en plus
+Between rows	Entre les rangées
+Cut length	Longueur de coupe
+Left between cuts	Pont entre coupes
+Every	Tous les
+Angle °	Angle °
+Light wood (birch, maple)	Bois clair (bouleau, érable)
+Dark wood (walnut, cherry)	Bois foncé (noyer, merisier)
+Leather, cork	Cuir, liège
+Cardboard, paper	Carton, papier
+Slate, painted tile	Ardoise, carreau peint
+Anodised aluminium	Aluminium anodisé
+Glass, mirror, acrylic	Verre, miroir, acrylique

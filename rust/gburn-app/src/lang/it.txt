@@ -1188,3 +1188,35 @@ Light	Chiaro
 Match the system	Come il sistema
 Machine type	Tipo di macchina
 Firmware	Firmware
+Crop…	Ritaglia…
+Remove background	Rimuovi lo sfondo
+Material look…	Aspetto del materiale…
+Box Maker	Crea scatole
+Box Maker…	Crea scatole…
+A finger-jointed box as flat panels, laid out on the bed	Una scatola a incastri in pannelli piatti, disposti sul piano
+With a lid	Con coperchio
+Sizes are the inside	Le misure sono interne
+Make the box	Crea la scatola
+Living Hinge	Cerniera flessibile
+Living Hinge…	Cerniera flessibile…
+Rows of cuts across the selected shape's box, so the board bends there	File di tagli sul riquadro della forma scelta, così la tavola si piega lì
+Cuts run across (bends the other way)	Tagli di traverso (piega nell'altro verso)
+Add the hinge	Aggiungi la cerniera
+Crop the Picture	Ritaglia l'immagine
+Remove the Picture's Background	Rimuovi lo sfondo dell'immagine
+Depth	Profondità
+Material thickness	Spessore del materiale
+Finger width	Larghezza dei denti
+Looser fit	Gioco in più
+Between rows	Tra le file
+Cut length	Lunghezza del taglio
+Left between cuts	Ponte tra i tagli
+Every	Ogni
+Angle °	Angolo °
+Light wood (birch, maple)	Legno chiaro (betulla, acero)
+Dark wood (walnut, cherry)	Legno scuro (noce, ciliegio)
+Leather, cork	Pelle, sughero
+Cardboard, paper	Cartone, carta
+Slate, painted tile	Ardesia, piastrella dipinta
+Anodised aluminium	Alluminio anodizzato
+Glass, mirror, acrylic	Vetro, specchio, acrilico

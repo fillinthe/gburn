@@ -1188,3 +1188,35 @@ Light	Claro
 Match the system	Igual ao sistema
 Machine type	Tipo de máquina
 Firmware	Firmware
+Crop…	Recortar…
+Remove background	Remover o fundo
+Material look…	Aparência do material…
+Box Maker	Criador de caixas
+Box Maker…	Criador de caixas…
+A finger-jointed box as flat panels, laid out on the bed	Uma caixa com encaixes de dedos em painéis planos, dispostos na mesa
+With a lid	Com tampa
+Sizes are the inside	As medidas são internas
+Make the box	Criar a caixa
+Living Hinge	Dobradiça flexível
+Living Hinge…	Dobradiça flexível…
+Rows of cuts across the selected shape's box, so the board bends there	Fileiras de cortes sobre a moldura da forma escolhida, para a placa dobrar ali
+Cuts run across (bends the other way)	Cortes na transversal (dobra no outro sentido)
+Add the hinge	Adicionar a dobradiça
+Crop the Picture	Recortar a imagem
+Remove the Picture's Background	Remover o fundo da imagem
+Depth	Profundidade
+Material thickness	Espessura do material
+Finger width	Largura do dedo
+Looser fit	Encaixe mais folgado
+Between rows	Entre fileiras
+Cut length	Comprimento do corte
+Left between cuts	Ponte entre cortes
+Every	A cada
+Angle °	Ângulo °
+Light wood (birch, maple)	Madeira clara (bétula, bordo)
+Dark wood (walnut, cherry)	Madeira escura (nogueira, cerejeira)
+Leather, cork	Couro, cortiça
+Cardboard, paper	Papelão, papel
+Slate, painted tile	Ardósia, azulejo pintado
+Anodised aluminium	Alumínio anodizado
+Glass, mirror, acrylic	Vidro, espelho, acrílico

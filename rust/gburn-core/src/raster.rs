@@ -105,6 +105,19 @@ pub struct Raster {
     pub denoise: f64,
 }
 
+/// Starting points for a photo on a material: (name, image mode, negative, brightness, contrast, gamma, sharpen).
+/// Negative = the material marks lighter than it is (slate, anodised aluminium, glass, painted tile).
+// ponytail: rules of thumb, not measured per machine; the sliders stay live for tuning after a pick
+pub const PHOTO_PRESETS: [(&str, Dither, bool, f64, f64, f64, f64); 7] = [
+    ("Light wood (birch, maple)", Dither::Jarvis, false, 0.0, 15.0, 1.0, 30.0),
+    ("Dark wood (walnut, cherry)", Dither::Stucki, false, 15.0, 30.0, 1.2, 30.0),
+    ("Leather, cork", Dither::Stucki, false, 10.0, 20.0, 1.0, 20.0),
+    ("Cardboard, paper", Dither::FloydSteinberg, false, 20.0, 10.0, 1.0, 10.0),
+    ("Slate, painted tile", Dither::Stucki, true, 0.0, 25.0, 1.0, 40.0),
+    ("Anodised aluminium", Dither::Jarvis, true, 0.0, 20.0, 1.0, 30.0),
+    ("Glass, mirror, acrylic", Dither::Halftone, true, 10.0, 30.0, 1.0, 20.0),
+];
+
 fn one() -> f64 {
     1.0
 }
@@ -235,6 +248,39 @@ impl Raster {
         let out: Vec<u8> = (r0..r1).flat_map(|y| px[y * w + c0..y * w + c1].to_vec()).collect();
         let at = Rect { x0: r.x0 + c0 as f64 * pw, x1: r.x0 + c1 as f64 * pw, y0: r.y1 - r1 as f64 * ph, y1: r.y1 - r0 as f64 * ph };
         Some((Raster { w: (c1 - c0) as u32, h: (r1 - r0) as u32, gray: gcarve_core::photo::b64_encode(&out), ..self.clone() }, at))
+    }
+    /// The background turned white (not burnt): every pixel reached from the picture's edge through pixels within
+    /// `tol` grey levels of the edge's usual tone (its median). Areas of that tone the subject encloses stay.
+    pub fn without_background(&self, tol: u8, fill: u8) -> Option<Raster> {
+        let mut px = self.pixels()?;
+        let (w, h) = (self.w as usize, self.h as usize);
+        if w == 0 || h == 0 {
+            return None;
+        }
+        let edge = |i: usize| i < w || i >= w * (h - 1) || i.is_multiple_of(w) || i % w == w - 1;
+        let mut border: Vec<u8> = (0..w * h).filter(|i| edge(*i)).map(|i| px[i]).collect();
+        border.sort_unstable();
+        let tone = border[border.len() / 2];
+        let bg = |v: u8| v.abs_diff(tone) <= tol;
+        let mut seen = vec![false; w * h];
+        let mut stack: Vec<usize> = (0..w * h).filter(|i| edge(*i) && bg(px[*i])).collect();
+        stack.iter().for_each(|i| seen[*i] = true);
+        while let Some(i) = stack.pop() {
+            let (x, y) = (i % w, i / w);
+            let near = [(x > 0).then(|| i - 1), (x + 1 < w).then(|| i + 1), (y > 0).then(|| i - w), (y + 1 < h).then(|| i + w)];
+            for j in near.into_iter().flatten() {
+                if !seen[j] && bg(px[j]) {
+                    seen[j] = true;
+                    stack.push(j);
+                }
+            }
+        }
+        for (p, s) in px.iter_mut().zip(seen) {
+            if s {
+                *p = fill;
+            }
+        }
+        Some(Raster { gray: gcarve_core::photo::b64_encode(&px), ..self.clone() })
     }
     /// The pixels with brightness, contrast and gamma applied (a 256-entry table).
     pub fn adjusted(&self) -> Option<Vec<u8>> {
@@ -962,6 +1008,22 @@ mod tests {
         let (t, tb) = p.transformed(&r, &Affine::rotate(std::f64::consts::FRAC_PI_2)).unwrap();
         assert_eq!((t.w, t.h, t.pixels().unwrap()), (1, 2, vec![255, 0]));
         assert!((tb.w() - 1.0).abs() < 1e-9 && (tb.h() - 2.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_background_goes_white_and_enclosed_areas_stay() {
+        // a grey (200) page, a black ring, grey again inside the ring
+        let mut px = vec![200u8; 49];
+        for (x, y) in (2..5).flat_map(|x| (2..5).map(move |y| (x, y))) {
+            px[y * 7 + x] = if (x, y) == (3, 3) { 205 } else { 0 };
+        }
+        let out = Raster::from_gray(7, 7, &px).without_background(10, 255).unwrap().pixels().unwrap();
+        assert_eq!(out[0], 255);
+        assert_eq!(out[2 * 7 + 2], 0, "the subject stays");
+        assert_eq!(out[3 * 7 + 3], 205, "background tone the subject encloses stays");
+        assert_eq!(out.iter().filter(|v| **v == 255).count(), 40);
+        // on a Negative layer white burns: the background goes black instead
+        assert_eq!(Raster::from_gray(7, 7, &px).without_background(10, 0).unwrap().pixels().unwrap()[0], 0);
     }
 
     #[test]

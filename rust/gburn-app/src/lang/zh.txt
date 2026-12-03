@@ -1188,3 +1188,35 @@ Light	浅色
 Match the system	跟随电脑
 Machine type	机器类型
 Firmware	固件
+Crop…	裁剪…
+Remove background	移除背景
+Material look…	材料效果…
+Box Maker	盒子生成器
+Box Maker…	盒子生成器…
+A finger-jointed box as flat panels, laid out on the bed	指接盒子的各块平板，排列在工作台上
+With a lid	带盖
+Sizes are the inside	尺寸为内部尺寸
+Make the box	生成盒子
+Living Hinge	活动铰链
+Living Hinge…	活动铰链…
+Rows of cuts across the selected shape's box, so the board bends there	在所选形状的边框内切出多排切口，使板材可在此处弯曲
+Cuts run across (bends the other way)	切口横向（向另一方向弯曲）
+Add the hinge	添加铰链
+Crop the Picture	裁剪图片
+Remove the Picture's Background	移除图片背景
+Depth	深度
+Material thickness	材料厚度
+Finger width	指接宽度
+Looser fit	更松的配合
+Between rows	排间距
+Cut length	切口长度
+Left between cuts	切口间保留
+Every	间隔
+Angle °	角度 °
+Light wood (birch, maple)	浅色木材（桦木、枫木）
+Dark wood (walnut, cherry)	深色木材（胡桃木、樱桃木）
+Leather, cork	皮革、软木
+Cardboard, paper	纸板、纸
+Slate, painted tile	石板、涂漆瓷砖
+Anodised aluminium	阳极氧化铝
+Glass, mirror, acrylic	玻璃、镜子、亚克力

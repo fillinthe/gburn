@@ -836,6 +836,20 @@ pub struct App {
     /// Bridges: width, spacing, angle (°)
     bridge: [String; 3],
     show_bridges: bool,
+    /// Box Maker: width, depth, height, material thickness, finger width, fit (extra slot width); [lid, sizes are the inside]
+    boxm: [String; 6],
+    box_opts: [bool; 2],
+    show_box: bool,
+    /// Living Hinge: gap between the rows of cuts, cut length, bridge left between cuts; bends the other way
+    hinge: [String; 3],
+    hinge_flip: bool,
+    show_hinge: bool,
+    /// cropping a picture on the canvas: its id, the part kept, the handle being dragged (0..4 corners SW SE NE NW, 4..8 sides S E N W)
+    crop_edit: Option<(i32, geom::Rect, Option<usize>)>,
+    /// where each layer's row was drawn last frame (the click test aims at them)
+    layer_rows: Vec<Rect>,
+    /// Remove background: how many grey levels from the edge's tone still count as background
+    bg_tol: f64,
     /// Laser › Material Test: speed min / max / steps, power min / max / steps, cell size
     show_mtest: bool,
     mtest: [String; 7],
@@ -1241,6 +1255,11 @@ impl App {
                 app.doc.deform(&sel, &g);
                 app.warp_edit = Some((hs, None));
             }
+            Ok("box") => {
+                app.sel.clear();
+                app.pending_cmd = Some("boxmaker-apply".into());
+                app.show_box = true;
+            }
             Ok("bridges") => {
                 app.sel = app.doc.shapes.iter().filter(|s| s.contour.closed && s.raster.is_none()).map(|s| s.id).collect();
                 app.show_bridges = true;
@@ -1334,6 +1353,13 @@ impl App {
                 app.doc.layers[app.layer].dither = Dither::FloydSteinberg;
                 app.preview = true;
                 app.sim_t = 100.0;
+            }
+            Ok("crop") => {
+                app.load("hero.png", &std::fs::read("../site/public/assets/hero.png").unwrap_or_default(), true);
+                app.side_tab = 1;
+                let id = app.sel[0];
+                let b = app.doc.bounds_of(&[id]);
+                app.crop_edit = Some((id, geom::Rect { x0: b.x0 + b.w() * 0.2, y0: b.y0 + b.h() * 0.15, x1: b.x1 - b.w() * 0.25, y1: b.y1 - b.h() * 0.1 }, None));
             }
             Ok("picprops") => {
                 app.load("hero.png", &std::fs::read("../site/public/assets/hero.png").unwrap_or_default(), true);
@@ -1592,6 +1618,15 @@ impl App {
             array_alt: [false; 5],
             bridge: ["1.5".into(), "30".into(), "90".into()],
             show_bridges: false,
+            boxm: ["100mm".into(), "60mm".into(), "40mm".into(), "3mm".into(), "10mm".into(), "0mm".into()],
+            box_opts: [true, false],
+            show_box: false,
+            hinge: ["2mm".into(), "20mm".into(), "3mm".into()],
+            hinge_flip: false,
+            show_hinge: false,
+            crop_edit: None,
+            layer_rows: Vec::new(),
+            bg_tol: 24.0,
             show_mtest: false,
             mt_axes: (0, 1),
             mtest: ["100".into(), "500".into(), "5".into(), "10".into(), "100".into(), "5".into(), "10".into()],
@@ -2253,6 +2288,7 @@ impl App {
     pub fn run(&mut self, ctx: &egui::Context, cmd: &str) {
         let t = now(ctx);
         self.finish_warp(); // any command ends a warp in progress
+        self.finish_crop(); // or a crop
                             // replacing the design or closing with unsaved work (or a job running) asks first
         let replaces = matches!(cmd, "new" | "open" | "quit") || ["recent:", "template:", "designopen:", "openpath:"].iter().any(|p| cmd.starts_with(p));
         // a save to the account is on its way: nothing quits or replaces the design until it lands (owner 2026-12-02:
@@ -3873,6 +3909,139 @@ impl App {
             "offset" => self.show_offset = true,
             "round" => self.show_round = true,
             "array" => self.show_array = true,
+            "boxmaker" => self.show_box = true,
+            "boxmaker-apply" => {
+                let v: Vec<Option<f64>> = self.boxm.iter().map(|s| self.parse_mm(s)).collect();
+                let [Some(w), Some(d), Some(h), Some(t), Some(finger), Some(play)] = v[..] else {
+                    self.status = "Box Maker: every size is a length (40, 40mm, 1.5in)".into();
+                    return;
+                };
+                let [lid, inside] = self.box_opts;
+                let (w, d, h) = if inside { gcarve_core::boxjoint::outside_of(w, d, h, t, lid) } else { (w, d, h) };
+                if !(t > 0.0 && finger > 0.0 && w.min(d) > 4.0 * t && h > 3.0 * t && play.abs() < finger / 2.0) {
+                    self.status = "Box Maker: the box must be more than four thicknesses wide and deep, three high".into();
+                    return;
+                }
+                let panels = gcarve_core::boxjoint::panels(&gcarve_core::boxjoint::BoxSpec { w, d, h, t, finger, play, lid, bit: 0.0 });
+                // laid out in rows across the bed, 5 mm apart, above whatever is already drawn
+                let (bed_w, gap, layer, n) = (self.doc.bed[0], 5.0, self.layer, panels.len());
+                let above = self.doc.bounds();
+                let ids = self.edit(|doc, _| {
+                    let (mut x, mut y, mut row_h, mut all) = (gap, if above.is_empty() { gap } else { above.y1 + gap }, 0.0f64, Vec::new());
+                    for (name, a, b, cs) in panels {
+                        if x > gap && x + a + gap > bed_w {
+                            (x, y, row_h) = (gap, y + row_h + gap, 0.0);
+                        }
+                        let m = Affine::translate(x, y);
+                        let ids: Vec<i32> = cs.iter().map(|c| doc.add(transformed(c, &m), layer)).collect();
+                        if ids.len() > 1 {
+                            doc.group(&ids);
+                        }
+                        for id in &ids {
+                            doc.find_mut(*id).unwrap().name = format!("Box · {name}");
+                        }
+                        all.extend(ids);
+                        (x, row_h) = (x + a + gap, row_h.max(b));
+                    }
+                    all
+                });
+                self.sel = ids;
+                if self.view.width() > 100.0 {
+                    self.zoom_to(self.doc.bounds_of(&self.sel));
+                }
+                let snug = if self.doc.layers.get(layer).is_some_and(|l| l.kerf == 0.0) { " · set the layer's Kerf offset for a snug fit" } else { "" };
+                self.status = format!("{n} panels for a box {} × {} × {} outside{snug}", self.fmt(w), self.fmt(d), self.fmt(h));
+            }
+            "hinge" => self.show_hinge = true,
+            "hinge-apply" => {
+                let (Some(sp), Some(slot), Some(br)) = (self.parse_mm(&self.hinge[0]), self.parse_mm(&self.hinge[1]), self.parse_mm(&self.hinge[2])) else {
+                    self.status = "Living Hinge: gap, cut and bridge are lengths".into();
+                    return;
+                };
+                let b = self.doc.bounds_of(&self.sel);
+                if b.is_empty() {
+                    self.status = "Select the shape (a rectangle) the hinge fills first".into();
+                    return;
+                }
+                // the cuts run up the page (the board bends about an upright line); the other way = made on its side, then turned
+                let flip = self.hinge_flip;
+                let area = if flip { geom::Rect { x0: b.y0, y0: b.x0, x1: b.y1, y1: b.x1 } } else { b };
+                let turn = Affine { a: 0.0, b: 1.0, c: 1.0, d: 0.0, e: 0.0, f: 0.0 };
+                let lines: Vec<Contour> = vecops::living_hinge(area, sp, slot, br).iter().map(|c| if flip { transformed(c, &turn) } else { c.clone() }).collect();
+                if lines.is_empty() {
+                    self.status = "Living Hinge: the selection is too small for those sizes".into();
+                    return;
+                }
+                if lines.len() > 20_000 {
+                    self.status = format!("Living Hinge: that is {} cuts. Use a wider gap or longer cuts (20,000 at most)", lines.len());
+                    return;
+                }
+                let layer = self.layer;
+                let ids = self.edit(|doc, _| {
+                    let ids: Vec<i32> = lines.into_iter().map(|c| doc.add(c, layer)).collect();
+                    let g = doc.group(&ids);
+                    // the cuts are the newest shapes: no search per cut
+                    for sh in doc.shapes.iter_mut().rev().take(ids.len()) {
+                        (sh.group, sh.name) = (g, "Living hinge".into());
+                    }
+                    ids
+                });
+                self.status = format!("{} hinge cuts added, grouped, on the {} layer", ids.len(), self.doc.layers[self.layer].name);
+                self.sel = ids;
+            }
+            "piccrop" => {
+                // one picture: its edges become handles (Enter or a click elsewhere crops, Esc leaves it whole)
+                let pics: Vec<i32> = self.sel.iter().copied().filter(|id| self.doc.find(*id).is_some_and(|s| s.raster.is_some() && !s.locked)).collect();
+                let [id] = pics[..] else {
+                    self.status = "Select one picture to crop".into();
+                    return;
+                };
+                self.tool = Tool::Select;
+                self.crop_edit = Some((id, self.doc.bounds_of(&[id]), None));
+                self.status = "Drag the edges or corners in; Enter or a click elsewhere crops, Esc leaves it whole".into();
+            }
+            "picbg" => {
+                let (tol, mut n) = (self.bg_tol.clamp(0.0, 255.0) as u8, 0);
+                self.edit(|d, sel| {
+                    // on a Negative layer white is what burns: the background goes black there
+                    let fill: Vec<u8> = d.layers.iter().map(|l| if l.negative { 0 } else { 255 }).collect();
+                    for s in d.shapes.iter_mut().filter(|s| sel.contains(&s.id)) {
+                        let to = fill.get(s.layer).copied().unwrap_or(255);
+                        if let Some(r) = s.raster.as_ref().and_then(|r| r.without_background(tol, to)) {
+                            s.raster = Some(r);
+                            n += 1;
+                        }
+                    }
+                });
+                if n == 0 {
+                    self.revert_edit();
+                }
+                self.status = if n == 0 { "Select a picture first".into() } else { format!("Background removed from {n} picture(s): it won't burn") };
+            }
+            c if c.starts_with("picpreset:") => {
+                // a starting point for the material: the picture's sliders and its layer's image mode / negative
+                let Some(&(name, mode, negative, b, co, g, sh)) = c[10..].parse::<usize>().ok().and_then(|i| gburn_core::raster::PHOTO_PRESETS.get(i)) else { return };
+                let mut n = 0;
+                self.edit(|d, sel| {
+                    let mut layers = Vec::new();
+                    for s in d.shapes.iter_mut().filter(|s| sel.contains(&s.id)) {
+                        if let Some(r) = &mut s.raster {
+                            (r.brightness, r.contrast, r.gamma, r.sharpen) = (b, co, g, sh);
+                            layers.push(s.layer);
+                            n += 1;
+                        }
+                    }
+                    for l in layers {
+                        if let Some(l) = d.layers.get_mut(l) {
+                            (l.dither, l.negative) = (mode, negative);
+                        }
+                    }
+                });
+                if n == 0 {
+                    self.revert_edit();
+                }
+                self.status = if n == 0 { "Select a picture first".into() } else { format!("{name}: a starting point — adjust the sliders to taste, and run a small test first") };
+            }
             "bridges" => self.show_bridges = true,
             "bridges-apply" => {
                 let (Some(w), Some(sp), Ok(a)) = (self.parse_mm(&self.bridge[0]), self.parse_mm(&self.bridge[1]), self.bridge[2].trim().parse::<f64>()) else {
@@ -7334,7 +7503,7 @@ impl App {
     /// corner handles of the selection box (screen), index 0..4 = SW SE NE NW
     fn handles(&self) -> Option<[Pos2; 4]> {
         let b = self.doc.bounds_of(&self.sel);
-        if b.is_empty() || self.warp_edit.is_some() {
+        if b.is_empty() || self.warp_edit.is_some() || self.crop_edit.is_some() {
             return None;
         }
         Some([self.to_screen(pt(b.x0, b.y0)), self.to_screen(pt(b.x1, b.y0)), self.to_screen(pt(b.x1, b.y1)), self.to_screen(pt(b.x0, b.y1))])
@@ -7352,7 +7521,7 @@ impl App {
     /// the rotate handle: a dot above the middle of the selection's box (screen)
     fn rotate_handle(&self) -> Option<Pos2> {
         let b = self.doc.bounds_of(&self.sel);
-        if b.is_empty() || self.warp_edit.is_some() {
+        if b.is_empty() || self.warp_edit.is_some() || self.crop_edit.is_some() {
             return None;
         }
         // above the box, or below it when the top is off the canvas (under the ruler)
@@ -7875,6 +8044,39 @@ impl App {
         }
     }
 
+    /// The crop handles of the part kept (world): corners SW SE NE NW, then the sides S E N W.
+    fn crop_handles(k: &geom::Rect) -> [Pt; 8] {
+        let (mx, my) = ((k.x0 + k.x1) / 2.0, (k.y0 + k.y1) / 2.0);
+        [pt(k.x0, k.y0), pt(k.x1, k.y0), pt(k.x1, k.y1), pt(k.x0, k.y1), pt(mx, k.y0), pt(k.x1, my), pt(mx, k.y1), pt(k.x0, my)]
+    }
+    /// Crop done: the picture keeps the part inside the handles (one undo step); untouched handles change nothing.
+    fn finish_crop(&mut self) {
+        let Some((id, keep, _)) = self.crop_edit.take() else { return };
+        let b = self.doc.bounds_of(&[id]);
+        if b.is_empty() || (keep.w() - b.w()).abs() + (keep.h() - b.h()).abs() < 1e-6 {
+            return;
+        }
+        self.action = "Crop the picture".into();
+        let ok = self.edit(|d, _| {
+            let Some(sh) = d.find_mut(id) else { return false };
+            let r = bounds(&sh.contour);
+            match sh.raster.as_ref().and_then(|ra| ra.cropped(&r, &keep)) {
+                Some((c, at)) => {
+                    sh.raster = Some(c);
+                    sh.contour = geom::make_rect(at.x0, at.y0, at.x1, at.y1);
+                    true
+                }
+                None => false,
+            }
+        });
+        if ok {
+            let b = self.doc.bounds_of(&[id]);
+            self.status = format!("Cropped to {} × {}", self.fmt(b.w()), self.fmt(b.h()));
+        } else {
+            self.revert_edit();
+        }
+    }
+
     /// An open end dropped on its own other end closes the path; on another open path's end, the two join.
     fn join_dropped_end(&mut self, id: i32, idx: usize) {
         let Some(sh) = self.doc.find(id) else { return };
@@ -8127,6 +8329,15 @@ impl App {
             self.status = format!("Mark {} found at {}, {}", k + 1, self.fmt(w.x), self.fmt(w.y));
             return;
         }
+        if let Some((_, keep, _)) = &self.crop_edit {
+            // a handle starts a drag; anywhere else crops
+            let near = Self::crop_handles(keep).iter().enumerate().map(|(k, h)| (k, self.to_screen(*h).distance(s))).filter(|(_, d)| *d < 9.0).min_by(|a, b| a.1.total_cmp(&b.1));
+            match near.map(|(k, _)| k) {
+                Some(k) => self.crop_edit.as_mut().unwrap().2 = Some(k),
+                None => self.finish_crop(),
+            }
+            return;
+        }
         if let Some((hs, _)) = &self.warp_edit {
             // a handle starts a drag; anywhere else finishes the warp
             let near = hs.iter().enumerate().map(|(k, h)| (k, self.to_screen(*h).distance(s))).filter(|(_, d)| *d < 9.0).min_by(|a, b| a.1.total_cmp(&b.1));
@@ -8246,6 +8457,33 @@ impl App {
 
     pub fn drag(&mut self, s: Pos2, shift: bool) {
         let w = self.to_world(s);
+        if let Some((id, _, Some(k))) = self.crop_edit {
+            // the dragged side(s) follow the pointer, inside the picture and at least 0.2 mm from the far side
+            let b = self.doc.bounds_of(&[id]);
+            let keep = &mut self.crop_edit.as_mut().unwrap().1;
+            // the picture went, moved from under the frame, or is too small to crop: the crop ends, the picture whole
+            // (max / min, not clamp: clamp panics when its limits cross)
+            if b.is_empty() || b.w() < 0.4 || b.h() < 0.4 || keep.x0 < b.x0 - 1e-6 || keep.x1 > b.x1 + 1e-6 || keep.y0 < b.y0 - 1e-6 || keep.y1 > b.y1 + 1e-6 {
+                self.crop_edit = None;
+                self.status = "The picture changed: crop left off".into();
+                return;
+            }
+            if [0, 3, 7].contains(&k) {
+                keep.x0 = w.x.min(keep.x1 - 0.2).max(b.x0);
+            }
+            if [1, 2, 5].contains(&k) {
+                keep.x1 = w.x.max(keep.x0 + 0.2).min(b.x1);
+            }
+            if [0, 1, 4].contains(&k) {
+                keep.y0 = w.y.min(keep.y1 - 0.2).max(b.y0);
+            }
+            if [2, 3, 6].contains(&k) {
+                keep.y1 = w.y.max(keep.y0 + 0.2).min(b.y1);
+            }
+            let (kw, kh) = (keep.w(), keep.h());
+            self.status = format!("Keeps {} × {}", self.fmt(kw), self.fmt(kh));
+            return;
+        }
         if let Some((hs, Some(k))) = &mut self.warp_edit {
             hs[*k] = w;
             let hs = hs.clone();
@@ -8410,6 +8648,10 @@ impl App {
     pub fn release(&mut self, s: Pos2, shift: bool) {
         let w = self.to_world(s);
         let after_draw = matches!(self.stage, Stage::Draw { .. });
+        if let Some((_, _, k)) = &mut self.crop_edit {
+            *k = None;
+            return;
+        }
         if let Some((_, k)) = &mut self.warp_edit {
             if k.take().is_some() {
                 self.changed();
@@ -8533,6 +8775,10 @@ impl App {
             self.status = "Cut order set".into();
             return;
         }
+        if self.crop_edit.take().is_some() {
+            self.status = "Crop cancelled".into();
+            return;
+        }
         if self.warp_edit.take().is_some() {
             self.undo();
             self.status = "Warp cancelled".into();
@@ -8557,6 +8803,8 @@ impl App {
             &mut self.show_array,
             &mut self.show_boolasst,
             &mut self.show_bridges,
+            &mut self.show_box,
+            &mut self.show_hinge,
             &mut self.show_cam,
             &mut self.show_carray,
             &mut self.show_cf,
@@ -8707,6 +8955,7 @@ impl App {
                 (Key::Enter, _, _) => {
                     self.finish_line();
                     self.finish_warp();
+                    self.finish_crop();
                     continue;
                 }
                 (Key::S, false, _) => "tool:Select",
@@ -8726,6 +8975,7 @@ impl App {
                 (Key::T, false, _) => "text",
                 (Key::Space, _, _) => "pause",
                 (Key::ArrowLeft | Key::ArrowRight | Key::ArrowUp | Key::ArrowDown, _, _) => {
+                    self.finish_crop(); // a nudge would move the picture from under the crop frame
                     let step = self.nudge_mm * if shift { 10.0 } else { 1.0 };
                     let d = match k {
                         Key::ArrowLeft => (-step, 0.0),
@@ -9488,6 +9738,24 @@ impl App {
                 painter.circle_stroke(self.to_screen(*c), (*r * self.scale as f64) as f32, Stroke::new(if near { 2.5 } else { 1.0 }, theme::danger().gamma_multiply(if near { 1.0 } else { 0.5 })));
             }
         }
+        // Crop: what goes is shaded, the part kept has eight handles
+        if let Some((id, keep, _)) = &self.crop_edit {
+            let b = self.doc.bounds_of(&[*id]);
+            let (o, i) = (Rect::from_two_pos(self.to_screen(pt(b.x0, b.y0)), self.to_screen(pt(b.x1, b.y1))), Rect::from_two_pos(self.to_screen(pt(keep.x0, keep.y0)), self.to_screen(pt(keep.x1, keep.y1))));
+            let shade = Color32::from_black_alpha(150);
+            for r in [
+                Rect::from_min_max(o.min, pos2(o.max.x, i.min.y)),
+                Rect::from_min_max(pos2(o.min.x, i.max.y), o.max),
+                Rect::from_min_max(pos2(o.min.x, i.min.y), pos2(i.min.x, i.max.y)),
+                Rect::from_min_max(pos2(i.max.x, i.min.y), pos2(o.max.x, i.max.y)),
+            ] {
+                painter.rect_filled(r, 0.0, shade);
+            }
+            painter.rect_stroke(i, 0.0, Stroke::new(1.5, theme::orange()), egui::StrokeKind::Inside);
+            for h in Self::crop_handles(keep) {
+                painter.rect(Rect::from_center_size(self.to_screen(h), vec2(8.0, 8.0)), 1.0, canvas_bg(), Stroke::new(1.5, theme::orange()), egui::StrokeKind::Inside);
+            }
+        }
         // Warp / Deform handles and the grid between them
         if let Some((hs, _)) = &self.warp_edit {
             let sp: Vec<Pos2> = hs.iter().map(|h| self.to_screen(*h)).collect();
@@ -9806,6 +10074,7 @@ impl App {
                 }
             });
             m.item("Shapes Library…", "", true, "library");
+            m.item("Box Maker…", "", true, "boxmaker");
             m.item("Text…", "T", true, "text");
             m.item("Edit Text…", "", text, "edittext");
             m.item("Convert Text to Shapes", "", text, "textpath");
@@ -9819,6 +10088,8 @@ impl App {
             m.item("Trace Picture…", "", picture, "trace");
             m.item("Trace Several Picture Files…", "", true, "multitrace");
             m.item("Cut the Picture to the Shape", "", picture && sel > 1, "maskpic");
+            m.item("Crop the Picture", "", picture, "piccrop");
+            m.item("Remove the Picture's Background", "", picture, "picbg");
             m.item("Turn Shapes into a Picture", "", sel > 0, "tobitmap");
             m.sep();
             m.item("Outline Around (hull)", "", sel > 0, "outline:hull");
@@ -9843,6 +10114,7 @@ impl App {
             m.item("Close / Optimize Within…", "", sel > 0, "tidy");
             m.item("Extend Lines to the Next Shape", "", sel > 0, "extend");
             m.item("Bridges…", "", sel > 0, "bridges");
+            m.item("Living Hinge…", "", sel > 0, "hinge");
             m.item("Break Apart", "", sel > 0, "breakapart");
             m.item("Resize Slots…", "", sel > 0, "slots");
             m.item("Bend / Taper…", "", sel > 0, "warpdlg");
@@ -10237,6 +10509,7 @@ impl App {
         });
         ui.add_space(4.0);
         let mut touched = false;
+        self.layer_rows.clear();
         for i in 0..self.doc.layers.len() {
             let (name, color, mode, speed, power, output, count, nsubs) = {
                 let l = &self.doc.layers[i];
@@ -10247,6 +10520,7 @@ impl App {
             let visible = self.doc.layers[i].visible;
             let selected = self.layer == i;
             let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
+            self.layer_rows.push(row);
             let hovered = ui.rect_contains_pointer(row);
             ui.painter().rect_filled(
                 row,
@@ -10263,7 +10537,10 @@ impl App {
             if selected {
                 child.visuals_mut().override_text_color = Some(Color32::WHITE);
             }
-            let name_rect = Rect::from_min_max(row.min, pos2(row.max.x - 110.0, row.max.y));
+            // the row's texts are not selectable text: a selectable label takes the click and the right-click, so only
+            // the gap by the swatch picked the layer or opened its menu (owner 2026-12-03)
+            child.style_mut().interaction.selectable_labels = false;
+            let name_rect = Rect::from_min_max(row.min, pos2(row.max.x - 92.0, row.max.y));
             // right-click anywhere on the row (made first, so the name, eye and switch still get their own clicks)
             let whole = ui.interact(row, ui.id().with(("layerrow", i)), Sense::click());
             let pick = ui.interact(name_rect, ui.id().with(("layer", i)), Sense::click());
@@ -10271,6 +10548,7 @@ impl App {
                 // ⇧-click: select everything on this layer
                 *cmd = Some(format!("sellayer:{i}"));
             } else if pick.clicked() {
+                // (not `whole`: a near miss on the eye or the switch would move the selection to this layer)
                 *cmd = Some(format!("layer:{i}"));
             }
             if pick.double_clicked() {
@@ -11163,6 +11441,7 @@ impl App {
     /// X / Y / W / H of the selection, typed values apply on Enter
     /// Properties' typed X / Y / W / H onto the selection (X / Y at the anchor's point)
     fn apply_size(&mut self) {
+        self.finish_crop(); // a typed place or size would move the picture from under the crop frame
         let b = self.doc.bounds_of(&self.sel);
         if b.is_empty() {
             return;
@@ -11431,6 +11710,22 @@ impl App {
             } else {
                 self.fade_row(ui);
             }
+            ui.horizontal_wrapped(|ui| {
+                if ui.add(widgets::Button::new(tr("Crop…"))).on_hover_text("Drag the picture's edges or corners in; Enter crops, Esc leaves it whole").clicked() {
+                    self.pending_cmd = Some("piccrop".into());
+                }
+                if ui.add(widgets::Button::new(tr("Remove background"))).on_hover_text("The tone round the picture's edge goes white, so it isn't burnt").clicked() {
+                    self.pending_cmd = Some("picbg".into());
+                }
+                ui.add(widgets::SpinBox::new(&mut self.bg_tol, 1.0..=120.0).step(4.0).decimals(0).width(64.0)).on_hover_text("Remove background: how far from the edge's tone still counts (higher takes more)");
+            });
+            widgets::combo_box("picpreset").selected_text(tr("Material look…")).width(ui.available_width().min(200.0)).show_ui(ui, |ui| {
+                for (i, p) in gburn_core::raster::PHOTO_PRESETS.iter().enumerate() {
+                    if ui.selectable_label(false, tr(p.0)).on_hover_text("Sets the image mode, negative, contrast and sharpening as a starting point").clicked() {
+                        self.pending_cmd = Some(format!("picpreset:{i}"));
+                    }
+                }
+            });
             let (mut b, mut c, mut g, mut sh_, mut ht, mut dn) = (r.brightness, r.contrast, r.gamma, r.sharpen, r.halftone, r.denoise);
             let halftone = self.doc.layers[sh.layer].dither == Dither::Halftone;
             let mut touched = false;
@@ -13804,6 +14099,52 @@ impl App {
             }
             self.show_tidy &= open;
         }
+        if self.show_box {
+            let mut open = true;
+            let mut go = false;
+            widgets::Dialog::new(tr("Box Maker")).open(&mut open).modeless(self.dialog_at(), egui::Align2::RIGHT_TOP).width(320.0).show(ctx, |ui| {
+                ui.add(egui::Label::new(RichText::new(tr("A finger-jointed box as flat panels, laid out on the bed")).color(theme::text_dim()).size(11.0)).wrap());
+                egui::Grid::new("boxmaker").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                    for (k, label) in ["Width", "Depth", "Height", "Material thickness", "Finger width", "Looser fit"].iter().enumerate() {
+                        ui.label(tr(label));
+                        let r = ui.add(widgets::field(&mut self.boxm[k]).desired_width(90.0));
+                        if k == 5 {
+                            r.on_hover_text("Extra width for every slot. For a tight fit leave 0 and set the layer's Kerf offset to your beam's width");
+                        }
+                        ui.end_row();
+                    }
+                });
+                widgets::checkbox(ui, &mut self.box_opts[0], tr("With a lid"));
+                widgets::checkbox(ui, &mut self.box_opts[1], tr("Sizes are the inside"));
+                ui.add_space(8.0);
+                go = widgets::buttons(ui, &[(tr("Make the box"), true)]).is_some();
+            });
+            if go {
+                self.pending_cmd = Some("boxmaker-apply".into());
+            }
+            self.show_box &= open;
+        }
+        if self.show_hinge {
+            let mut open = true;
+            let mut go = false;
+            widgets::Dialog::new(tr("Living Hinge")).open(&mut open).modeless(self.dialog_at(), egui::Align2::RIGHT_TOP).width(320.0).show(ctx, |ui| {
+                ui.add(egui::Label::new(RichText::new(tr("Rows of cuts across the selected shape's box, so the board bends there")).color(theme::text_dim()).size(11.0)).wrap());
+                egui::Grid::new("hinge").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                    for (k, label) in ["Between rows", "Cut length", "Left between cuts"].iter().enumerate() {
+                        ui.label(tr(label));
+                        ui.add(widgets::field(&mut self.hinge[k]).desired_width(90.0));
+                        ui.end_row();
+                    }
+                });
+                widgets::checkbox(ui, &mut self.hinge_flip, tr("Cuts run across (bends the other way)"));
+                ui.add_space(8.0);
+                go = widgets::buttons(ui, &[(tr("Add the hinge"), true)]).is_some();
+            });
+            if go {
+                self.pending_cmd = Some("hinge-apply".into());
+            }
+            self.show_hinge &= open;
+        }
         if self.show_bridges {
             let mut open = true;
             let mut go = false;
@@ -15097,6 +15438,10 @@ impl App {
         add("Laser", "Find the Red Pointer Pin (galvo: tries each output; Stop when the dot shows)", "", "findlight");
         add("Help", "Take the Tour", "", "tour");
         add("Draw", "Cut the Picture to the Shape", "", "maskpic");
+        add("Draw", "Crop the Picture (drag its edges in)", "", "piccrop");
+        add("Draw", "Remove the Picture's Background", "", "picbg");
+        add("Draw", "Box Maker… (finger-jointed box panels)", "", "boxmaker");
+        add("Shapes", "Living Hinge… (cuts that let a board bend)", "", "hinge");
         add("Draw", "Turn Shapes into a Picture", "", "tobitmap");
         add("Draw", "Background Photo (not burnt)…", "", "bgphoto");
         add("Draw", "Replace the Picture…", "", "replacepic");
@@ -16077,6 +16422,54 @@ impl App {
                 return Err(format!("trace over: output {out} locked {locked}"));
             }
         }
+        {
+            // crop: the right-side handle dragged to the middle halves the picture; Esc on a second go leaves it whole (undone after)
+            let sel = self.sel.clone();
+            self.sel = vec![pic];
+            let b0 = self.doc.bounds_of(&[pic]);
+            self.run(&ctx, "piccrop");
+            let (h, mid) = (self.to_screen(pt(b0.x1, (b0.y0 + b0.y1) / 2.0)), self.to_screen(pt((b0.x0 + b0.x1) / 2.0, (b0.y0 + b0.y1) / 2.0)));
+            self.press(h, PointerButton::Primary, false);
+            self.drag(mid, false);
+            self.release(mid, false);
+            self.finish_crop();
+            let b1 = self.doc.bounds_of(&[pic]);
+            self.run(&ctx, "undo");
+            self.run(&ctx, "piccrop");
+            self.cancel();
+            let b2 = self.doc.bounds_of(&[pic]);
+            if (b1.w() / b0.w() - 0.5).abs() > 0.1 || (b1.h() - b0.h()).abs() > 1e-6 || (b2.w() - b0.w()).abs() > 1e-6 || self.crop_edit.is_some() {
+                return Err(format!("crop: {:.2} → {:.2} → {:.2} wide", b0.w(), b1.w(), b2.w()));
+            }
+            // the picture moved from under the crop frame (it used to panic in clamp): the drag ends the crop, the picture whole
+            self.run(&ctx, "piccrop");
+            self.press(h, PointerButton::Primary, false);
+            let n_undo = self.undo.len();
+            self.doc.transform(&[pic], &Affine::translate(b0.w() * 2.0, 0.0));
+            self.drag(mid, false);
+            self.release(mid, false);
+            self.doc.transform(&[pic], &Affine::translate(-b0.w() * 2.0, 0.0));
+            if self.crop_edit.is_some() || self.undo.len() != n_undo || (self.doc.bounds_of(&[pic]).w() - b0.w()).abs() > 1e-6 {
+                return Err("crop: a moved picture should end the crop".into());
+            }
+            // with no picture picked, a material look leaves no undo step
+            self.sel.clear();
+            self.run(&ctx, "picpreset:4");
+            self.run(&ctx, "picbg");
+            if self.undo.len() != n_undo {
+                return Err("a picture command with no picture left an undo step".into());
+            }
+            self.sel = vec![pic];
+            // a material look sets the picture's sliders and its layer's image mode (undone after)
+            self.run(&ctx, "picpreset:4");
+            let s = self.doc.find(pic).unwrap();
+            let (con, neg) = (s.raster.as_ref().unwrap().contrast, self.doc.layers[s.layer].negative);
+            self.run(&ctx, "undo");
+            self.sel = sel;
+            if con != 25.0 || !neg {
+                return Err(format!("material look: contrast {con}, negative {neg}"));
+            }
+        }
         let black = |app: &App| app.doc.find(pic).and_then(|s| s.raster.as_ref()).and_then(|r| r.pixels()).map_or(0, |p| p.iter().filter(|v| **v == 0).count());
         let before = black(self);
         let half = self.doc.add(geom::make_rect(590.0, 590.0, 600.0, 610.0), 0);
@@ -16460,6 +16853,40 @@ impl App {
             return Err(format!("extend: {:.2}..{:.2}", lb.x0, lb.x1));
         }
         self.doc.remove(&[ln]);
+        // box maker: an open box = 5 panels, as wide as asked; with a lid 6
+        let (had, view_was) = (self.doc.shapes.len(), (self.center, self.scale)); // the box zooms to itself: put the view back after
+        (self.boxm, self.box_opts) = (["100mm".into(), "60mm".into(), "40mm".into(), "3mm".into(), "10mm".into(), "0".into()], [false, false]);
+        self.run(&ctx, "boxmaker-apply");
+        let bottom = self.sel.first().map(|id| self.doc.bounds_of(&[*id])).unwrap_or_default();
+        if self.sel.len() != 5 || (bottom.w() - 100.0).abs() > 1e-6 || (bottom.h() - 60.0).abs() > 1e-6 {
+            return Err(format!("box maker: {} panels, bottom {:.2} × {:.2}: {}", self.sel.len(), bottom.w(), bottom.h(), self.status));
+        }
+        self.run(&ctx, "undo");
+        self.box_opts = [true, true];
+        self.run(&ctx, "boxmaker-apply");
+        let bottom = self.sel.first().map(|id| self.doc.bounds_of(&[*id])).unwrap_or_default();
+        if self.sel.len() != 6 || (bottom.w() - 106.0).abs() > 1e-6 {
+            return Err(format!("box maker, inside sizes with a lid: {} panels, {:.2} wide", self.sel.len(), bottom.w()));
+        }
+        self.run(&ctx, "undo");
+        if self.doc.shapes.len() != had {
+            return Err("box maker: undo left panels".into());
+        }
+        (self.center, self.scale) = view_was;
+        // living hinge: upright cuts inside a 40 × 30 box; the other way they lie flat
+        let hb = self.doc.add(geom::make_rect(700.0, 700.0, 740.0, 730.0), 0);
+        for flip in [false, true] {
+            (self.sel, self.hinge, self.hinge_flip) = (vec![hb], ["2mm".into(), "10mm".into(), "3mm".into()], flip);
+            self.run(&ctx, "hinge-apply");
+            let hbx = self.doc.bounds_of(&self.sel);
+            let one = self.sel.first().map(|id| self.doc.bounds_of(&[*id])).unwrap_or_default();
+            if self.sel.len() < 20 || hbx.x0 < 700.0 - 1e-6 || hbx.x1 > 740.0 + 1e-6 || hbx.y0 < 700.0 - 1e-6 || hbx.y1 > 730.0 + 1e-6 || (one.w() > 1e-6) != flip {
+                return Err(format!("living hinge (flip {flip}): {} cuts in {:.1}..{:.1} × {:.1}..{:.1}: {}", self.sel.len(), hbx.x0, hbx.x1, hbx.y0, hbx.y1, self.status));
+            }
+            self.run(&ctx, "undo");
+        }
+        self.hinge_flip = false;
+        self.doc.remove(&[hb]);
         // bridges: a 2 mm upright bar through a ring leaves two halves
         let (ro, ri) = (self.doc.add(geom::make_rect(800.0, 800.0, 820.0, 820.0), 0), self.doc.add(geom::make_rect(805.0, 805.0, 815.0, 815.0), 0));
         (self.sel, self.bridge) = (vec![ro, ri], ["2".into(), "100".into(), "90".into()]);
@@ -18598,6 +19025,44 @@ mod tests {
         }
         assert!(seen.iter().all(|s| s.0 > 0.0 && s.2 > 0.0), "rects not captured: {seen:?}");
         assert!(seen.iter().all(|s| (s.0 - seen[0].0).abs() < 0.5 && (s.1 - seen[0].1).abs() < 0.5 && (s.2 - seen[0].2).abs() < 0.5), "the side panel's pinned parts move between tabs: {seen:?}");
+    }
+
+    #[test]
+    fn a_click_anywhere_on_a_layer_row_picks_it_and_a_right_click_opens_its_menu() {
+        // real pointer events: over the name, the shape count and the mode · speed · power text, not just beside the swatch
+        gcarve_ui::store::freeze();
+        let mut a = App::headless();
+        let ctx = egui::Context::default();
+        gcarve_ui::fonts::install(&ctx);
+        gcarve_ui::icons::install(&ctx, ICONS);
+        theme::apply(&ctx);
+        (a.welcome, a.side_tab) = (false, 0);
+        let mut frame = |a: &mut App, events: Vec<egui::Event>| {
+            let raw = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1372.0, 874.0))), events, ..Default::default() };
+            ctx.run_ui(raw, |ui| a.side_panel(ui)).textures_delta.clear();
+        };
+        let click = |a: &mut App, frame: &mut dyn FnMut(&mut App, Vec<egui::Event>), pos: Pos2, button: PointerButton| {
+            frame(a, vec![egui::Event::PointerMoved(pos)]);
+            frame(a, vec![egui::Event::PointerButton { pos, button, pressed: true, modifiers: Default::default() }]);
+            frame(a, vec![egui::Event::PointerButton { pos, button, pressed: false, modifiers: Default::default() }]);
+            frame(a, vec![]);
+        };
+        frame(&mut a, vec![]);
+        frame(&mut a, vec![]);
+        assert!(a.layer_rows.len() >= 2, "no layer rows drawn");
+        for (k, fx) in [0.12f32, 0.3, 0.45, 0.6].iter().enumerate() {
+            a.layer = 0;
+            let r = a.layer_rows[1];
+            click(&mut a, &mut frame, pos2(r.left() + r.width() * fx, r.center().y), PointerButton::Primary);
+            assert_eq!(a.layer, 1, "a click {k} ({fx} along the row) didn't pick the layer");
+        }
+        for fx in [0.3f32, 0.6] {
+            let r = a.layer_rows[1];
+            click(&mut a, &mut frame, pos2(r.left() + r.width() * fx, r.center().y), PointerButton::Secondary);
+            assert!(egui::Popup::is_any_open(&ctx), "a right-click {fx} along the row opened no menu");
+            frame(&mut a, vec![egui::Event::Key { key: Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }]);
+            frame(&mut a, vec![]);
+        }
     }
 
     #[test]

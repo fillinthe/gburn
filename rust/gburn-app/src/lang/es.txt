@@ -1188,3 +1188,35 @@ Light	Claro
 Match the system	Como el sistema
 Machine type	Tipo de máquina
 Firmware	Firmware
+Crop…	Recortar…
+Remove background	Quitar el fondo
+Material look…	Aspecto del material…
+Box Maker	Creador de cajas
+Box Maker…	Creador de cajas…
+A finger-jointed box as flat panels, laid out on the bed	Una caja con uniones de dedos en paneles planos, colocados en la cama
+With a lid	Con tapa
+Sizes are the inside	Las medidas son interiores
+Make the box	Crear la caja
+Living Hinge	Bisagra flexible
+Living Hinge…	Bisagra flexible…
+Rows of cuts across the selected shape's box, so the board bends there	Filas de cortes sobre el recuadro de la forma elegida, para que la tabla se doble ahí
+Cuts run across (bends the other way)	Cortes a lo ancho (dobla al revés)
+Add the hinge	Añadir la bisagra
+Crop the Picture	Recortar la imagen
+Remove the Picture's Background	Quitar el fondo de la imagen
+Depth	Fondo
+Material thickness	Grosor del material
+Finger width	Ancho del dedo
+Looser fit	Ajuste más flojo
+Between rows	Entre filas
+Cut length	Largo del corte
+Left between cuts	Puente entre cortes
+Every	Cada
+Angle °	Ángulo °
+Light wood (birch, maple)	Madera clara (abedul, arce)
+Dark wood (walnut, cherry)	Madera oscura (nogal, cerezo)
+Leather, cork	Cuero, corcho
+Cardboard, paper	Cartón, papel
+Slate, painted tile	Pizarra, azulejo pintado
+Anodised aluminium	Aluminio anodizado
+Glass, mirror, acrylic	Vidrio, espejo, acrílico

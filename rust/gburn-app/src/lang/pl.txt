@@ -1188,3 +1188,35 @@ Light	Jasny
 Match the system	Jak w systemie
 Machine type	Typ maszyny
 Firmware	Firmware
+Crop…	Przytnij…
+Remove background	Usuń tło
+Material look…	Wygląd materiału…
+Box Maker	Kreator pudełek
+Box Maker…	Kreator pudełek…
+A finger-jointed box as flat panels, laid out on the bed	Pudełko na wczepy palcowe jako płaskie ścianki, rozłożone na stole
+With a lid	Z pokrywką
+Sizes are the inside	Wymiary są wewnętrzne
+Make the box	Utwórz pudełko
+Living Hinge	Zawias elastyczny
+Living Hinge…	Zawias elastyczny…
+Rows of cuts across the selected shape's box, so the board bends there	Rzędy nacięć na ramce wybranego kształtu, aby płyta się tam zginała
+Cuts run across (bends the other way)	Nacięcia w poprzek (zgina w drugą stronę)
+Add the hinge	Dodaj zawias
+Crop the Picture	Przytnij obraz
+Remove the Picture's Background	Usuń tło obrazu
+Depth	Głębokość
+Material thickness	Grubość materiału
+Finger width	Szerokość wczepu
+Looser fit	Luźniejsze pasowanie
+Between rows	Między rzędami
+Cut length	Długość nacięcia
+Left between cuts	Mostek między nacięciami
+Every	Co
+Angle °	Kąt °
+Light wood (birch, maple)	Jasne drewno (brzoza, klon)
+Dark wood (walnut, cherry)	Ciemne drewno (orzech, wiśnia)
+Leather, cork	Skóra, korek
+Cardboard, paper	Karton, papier
+Slate, painted tile	Łupek, malowana płytka
+Anodised aluminium	Anodowane aluminium
+Glass, mirror, acrylic	Szkło, lustro, akryl

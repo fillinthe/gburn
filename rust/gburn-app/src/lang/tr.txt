@@ -1188,3 +1188,35 @@ Light	Açık
 Match the system	Sistemle aynı
 Machine type	Makine türü
 Firmware	Yazılım
+Crop…	Kırp…
+Remove background	Arka planı kaldır
+Material look…	Malzeme görünümü…
+Box Maker	Kutu Yapıcı
+Box Maker…	Kutu Yapıcı…
+A finger-jointed box as flat panels, laid out on the bed	Düz paneller hâlinde, tablaya dizilmiş parmak geçmeli bir kutu
+With a lid	Kapaklı
+Sizes are the inside	Ölçüler iç ölçüdür
+Make the box	Kutuyu oluştur
+Living Hinge	Esnek Menteşe
+Living Hinge…	Esnek Menteşe…
+Rows of cuts across the selected shape's box, so the board bends there	Seçili şeklin çerçevesi boyunca kesim sıraları; levha orada bükülür
+Cuts run across (bends the other way)	Kesimler enine (diğer yöne bükülür)
+Add the hinge	Menteşeyi ekle
+Crop the Picture	Resmi Kırp
+Remove the Picture's Background	Resmin Arka Planını Kaldır
+Depth	Derinlik
+Material thickness	Malzeme kalınlığı
+Finger width	Parmak genişliği
+Looser fit	Daha bol geçme
+Between rows	Sıralar arası
+Cut length	Kesim uzunluğu
+Left between cuts	Kesimler arası köprü
+Every	Her
+Angle °	Açı °
+Light wood (birch, maple)	Açık ahşap (huş, akçaağaç)
+Dark wood (walnut, cherry)	Koyu ahşap (ceviz, kiraz)
+Leather, cork	Deri, mantar
+Cardboard, paper	Karton, kâğıt
+Slate, painted tile	Arduvaz, boyalı karo
+Anodised aluminium	Eloksallı alüminyum
+Glass, mirror, acrylic	Cam, ayna, akrilik

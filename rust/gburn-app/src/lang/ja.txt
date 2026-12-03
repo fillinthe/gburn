@@ -1188,3 +1188,35 @@ Light	ライト
 Match the system	システムに合わせる
 Machine type	マシンの種類
 Firmware	ファームウェア
+Crop…	切り抜き…
+Remove background	背景を削除
+Material look…	素材の見た目…
+Box Maker	ボックスメーカー
+Box Maker…	ボックスメーカー…
+A finger-jointed box as flat panels, laid out on the bed	組み継ぎの箱を平らなパネルにしてベッドに並べます
+With a lid	ふた付き
+Sizes are the inside	サイズは内側
+Make the box	箱を作成
+Living Hinge	リビングヒンジ
+Living Hinge…	リビングヒンジ…
+Rows of cuts across the selected shape's box, so the board bends there	選択した形の枠にカットの列を入れ、板がそこで曲がるようにします
+Cuts run across (bends the other way)	カットを横向きに（反対方向に曲がる）
+Add the hinge	ヒンジを追加
+Crop the Picture	画像を切り抜き
+Remove the Picture's Background	画像の背景を削除
+Depth	奥行き
+Material thickness	素材の厚さ
+Finger width	組み手の幅
+Looser fit	ゆるめにする
+Between rows	列の間隔
+Cut length	カットの長さ
+Left between cuts	カット間の残し
+Every	間隔
+Angle °	角度 °
+Light wood (birch, maple)	明るい木材（シラカバ、メープル）
+Dark wood (walnut, cherry)	暗い木材（ウォルナット、チェリー）
+Leather, cork	革、コルク
+Cardboard, paper	段ボール、紙
+Slate, painted tile	スレート、塗装タイル
+Anodised aluminium	アルマイト
+Glass, mirror, acrylic	ガラス、鏡、アクリル

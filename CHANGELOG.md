@@ -2,6 +2,15 @@
 
 Every GBurn release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gburn/releases).
 
+## 0.4.19
+
+- **Box Maker.** Draw › Box Maker makes a finger-jointed box as flat panels laid out on the bed: width, depth, height, material thickness, finger width, with or without a lid, inside or outside sizes.
+- **Living Hinge.** Shapes › Living Hinge fills the selected shape's box with rows of cuts so the board bends there, either way round.
+- **Crop a picture.** Properties › Crop puts handles on a picture: drag the edges or corners in, Enter crops, Esc leaves it whole.
+- **Remove background.** Properties › Remove background turns a picture's background white, so it doesn't burn. The tolerance sets how close a tone must be.
+- **Material look.** A picture's Material look list sets the image mode, negative, contrast and sharpening for wood, leather, cardboard, slate and tile, anodised aluminium, or glass and acrylic, as a starting point.
+- **Layer rows.** A click anywhere on a layer row picks the layer, and a right-click anywhere on it opens its menu. Before, only the gap by the colour swatch worked.
+
 ## 0.4.18
 
 - **Centre and Align are easier to find.** Centre on the Bed and Align sit in the bar above the drawing and in the right-click menu. Align works on a single shape too: it lines up with the bed.

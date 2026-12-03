@@ -1188,3 +1188,35 @@ Light	Hell
 Match the system	Wie das System
 Machine type	Maschinentyp
 Firmware	Firmware
+Crop…	Zuschneiden…
+Remove background	Hintergrund entfernen
+Material look…	Material-Look…
+Box Maker	Kistenbauer
+Box Maker…	Kistenbauer…
+A finger-jointed box as flat panels, laid out on the bed	Eine Kiste mit Fingerzinken als flache Platten, auf dem Bett ausgelegt
+With a lid	Mit Deckel
+Sizes are the inside	Maße sind innen
+Make the box	Kiste erstellen
+Living Hinge	Biegescharnier
+Living Hinge…	Biegescharnier…
+Rows of cuts across the selected shape's box, so the board bends there	Schnittreihen über den Rahmen der gewählten Form, damit sich die Platte dort biegt
+Cuts run across (bends the other way)	Schnitte quer (biegt andersherum)
+Add the hinge	Scharnier hinzufügen
+Crop the Picture	Bild zuschneiden
+Remove the Picture's Background	Bildhintergrund entfernen
+Depth	Tiefe
+Material thickness	Materialstärke
+Finger width	Zinkenbreite
+Looser fit	Lockerer Sitz
+Between rows	Zwischen Reihen
+Cut length	Schnittlänge
+Left between cuts	Steg dazwischen
+Every	Alle
+Angle °	Winkel °
+Light wood (birch, maple)	Helles Holz (Birke, Ahorn)
+Dark wood (walnut, cherry)	Dunkles Holz (Nussbaum, Kirsche)
+Leather, cork	Leder, Kork
+Cardboard, paper	Karton, Papier
+Slate, painted tile	Schiefer, lackierte Fliese
+Anodised aluminium	Eloxiertes Aluminium
+Glass, mirror, acrylic	Glas, Spiegel, Acryl
