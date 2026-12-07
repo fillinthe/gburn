@@ -190,13 +190,14 @@ pub fn plan(doc: &Document, m: Machine) -> Plan {
         let mut units: Vec<(Vec<i32>, crate::Rect)> = Vec::new();
         let mut of_group: std::collections::HashMap<i32, usize> = std::collections::HashMap::new();
         for s in &doc.shapes {
-            match of_group.get(&s.group).filter(|_| s.group != 0) {
+            let g = doc.root_group(s.group);
+            match of_group.get(&g).filter(|_| g != 0) {
                 Some(&u) => {
                     units[u].0.push(s.id);
                     units[u].1.add_rect(&bounds(&s.contour));
                 }
                 None => {
-                    of_group.insert(s.group, units.len());
+                    of_group.insert(g, units.len());
                     units.push((vec![s.id], bounds(&s.contour)));
                 }
             }

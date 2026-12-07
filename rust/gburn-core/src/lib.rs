@@ -708,6 +708,9 @@ pub struct Document {
     /// File › Notes: settings that worked, the material, anything (saved with the design)
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub notes: String,
+    /// groups inside groups: (group, the group it is in). `Shape.group` is the innermost one
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub group_parents: Vec<(i32, i32)>,
     /// names given to groups (group number, name): shown in the layer list
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub group_names: Vec<(i32, String)>,
@@ -769,6 +772,23 @@ impl VirtualArray {
     }
 }
 
+/// `g` and the groups it is in by `parents`, outermost first
+fn chain_in(parents: &[(i32, i32)], g: i32) -> Vec<i32> {
+    let mut v = Vec::new();
+    let mut at = g;
+    while at != 0 && !v.contains(&at) {
+        v.push(at);
+        at = parents.iter().find(|(k, _)| *k == at).map_or(0, |(_, p)| *p);
+    }
+    v.reverse();
+    v
+}
+/// following `parents` up from `g` comes round to a group again
+fn loops(parents: &[(i32, i32)], g: i32) -> bool {
+    let top = chain_in(parents, g).first().copied().unwrap_or(0);
+    parents.iter().any(|(k, _)| *k == top)
+}
+
 impl Default for Document {
     fn default() -> Self {
         Document {
@@ -778,6 +798,7 @@ impl Default for Document {
             bed: [600.0, 400.0],
             inches: false,
             notes: String::new(),
+            group_parents: Vec::new(),
             group_names: Vec::new(),
             vars: Vec::new(),
             laser: String::new(),
@@ -821,13 +842,9 @@ impl Document {
         }
         let mut shapes = Vec::new();
         if copy {
-            // fresh ids; groups stay groups (group numbers are per page in practice, so they can be kept)
-            for s in &self.shapes {
-                let mut c = s.clone();
-                c.id = self.next_id;
-                self.next_id += 1;
-                shapes.push(c);
-            }
+            // fresh ids and groups of their own
+            let (src, parents, names) = (self.shapes.clone(), self.group_parents.clone(), self.group_names.clone());
+            shapes = self.fresh_copies(&src, &parents, &names);
         }
         let at = self.page + 1;
         let name = format!("Page {}", self.pages.len() + 1);
@@ -981,28 +998,59 @@ impl Document {
     /// Whole copies of `src` (text, codes, pictures, settings) with new ids, each group in it a new group, moved by
     /// `m` (pictures resampled when turned); returns the new ids in `src`'s order
     pub fn copy_shapes(&mut self, src: &[Shape], m: &Affine) -> Vec<i32> {
+        let (parents, names) = (self.group_parents.clone(), self.group_names.clone());
+        self.copy_shapes_from(src, &parents, &names, m)
+    }
+    /// `copy_shapes` from another design (or the clipboard): its `group_parents` / `group_names` come along
+    pub fn copy_shapes_from(&mut self, src: &[Shape], parents: &[(i32, i32)], names: &[(i32, String)], m: &Affine) -> Vec<i32> {
+        let new = self.fresh_copies(src, parents, names);
+        let ids: Vec<i32> = new.iter().map(|s| s.id).collect();
+        self.shapes.extend(new);
+        self.transform(&ids, m);
+        ids
+    }
+    fn fresh_copies(&mut self, src: &[Shape], parents: &[(i32, i32)], names: &[(i32, String)]) -> Vec<Shape> {
         let mut next_g = self.next_group();
-        let mut groups: Vec<(i32, i32)> = Vec::new();
-        let mut ids = Vec::new();
+        let mut groups: Vec<(i32, i32)> = Vec::new(); // old number -> new number
+        let mut out: Vec<Shape> = Vec::new();
         for s in src {
             let mut n = s.clone();
             n.id = self.next_id;
             self.next_id += 1;
-            if n.group != 0 {
-                n.group = match groups.iter().find(|(old, _)| *old == s.group) {
-                    Some((_, g)) => *g,
+            // its groups from the innermost out, each made once
+            let mut inner: Option<i32> = None;
+            for old in chain_in(parents, s.group).into_iter().rev() {
+                let (g, made) = match groups.iter().find(|(o, _)| *o == old) {
+                    Some((_, g)) => (*g, false),
                     None => {
-                        groups.push((s.group, next_g));
+                        groups.push((old, next_g));
                         next_g += 1;
-                        next_g - 1
+                        if let Some((_, name)) = names.iter().find(|(o, _)| *o == old) {
+                            self.group_names.push((next_g - 1, name.clone()));
+                        }
+                        (next_g - 1, true)
                     }
                 };
+                match inner {
+                    None => n.group = g,
+                    Some(c) if !self.group_parents.contains(&(c, g)) => self.group_parents.push((c, g)),
+                    _ => {}
+                }
+                if !made {
+                    break; // the rest of the chain is there already
+                }
+                inner = Some(g);
             }
-            ids.push(n.id);
-            self.shapes.push(n);
+            out.push(n);
         }
-        self.transform(&ids, m);
-        ids
+        // one shape copied out of a group is no group (a one-letter text or code keeps its own)
+        if out.len() == 1 && out[0].text.is_none() && out[0].code.is_none() {
+            let g = std::mem::take(&mut out[0].group);
+            let gone = chain_in(&self.group_parents, g);
+            self.group_parents.retain(|(c, _)| !gone.contains(c));
+            self.group_names.retain(|(c, _)| !gone.contains(c));
+        }
+        out
     }
 
     pub fn for_job(&self) -> Document {
@@ -1170,29 +1218,93 @@ impl Document {
         };
         (len, area)
     }
+    /// `g` and the groups it is in, outermost first (empty for 0 = no group)
+    pub fn group_chain(&self, g: i32) -> Vec<i32> {
+        chain_in(&self.group_parents, g)
+    }
+    /// the outermost group `g` is in (itself when it is in none; 0 stays 0)
+    pub fn root_group(&self, g: i32) -> i32 {
+        self.group_chain(g).first().copied().unwrap_or(0)
+    }
+    /// the shapes of group `g` on the open page, those of the groups inside it too
+    pub fn group_members(&self, g: i32) -> Vec<i32> {
+        let inside = self.groups_inside(g);
+        self.shapes.iter().filter(|s| inside.contains(&s.group)).map(|s| s.id).collect()
+    }
+    fn groups_inside(&self, g: i32) -> std::collections::HashSet<i32> {
+        let mut all: std::collections::HashSet<i32> = self.shapes.iter().map(|s| s.group).filter(|k| *k != 0).collect();
+        all.retain(|k| self.group_chain(*k).contains(&g));
+        all
+    }
+    /// `ids` and everything in their outermost groups
     pub fn with_groups(&self, ids: &[i32]) -> Vec<i32> {
-        let groups: Vec<i32> = self.shapes.iter().filter(|s| s.group != 0 && ids.contains(&s.id)).map(|s| s.group).collect();
-        let mut out: Vec<i32> = ids.to_vec();
-        for s in &self.shapes {
-            if s.group != 0 && groups.contains(&s.group) && !out.contains(&s.id) {
+        let picked: std::collections::HashSet<i32> = ids.iter().copied().collect();
+        let own: std::collections::HashSet<i32> = self.shapes.iter().filter(|s| s.group != 0 && picked.contains(&s.id)).map(|s| s.group).collect();
+        if own.is_empty() {
+            return ids.to_vec();
+        }
+        let roots: std::collections::HashSet<i32> = own.iter().map(|g| self.root_group(*g)).collect();
+        let mut of: std::collections::HashMap<i32, i32> = Default::default();
+        let mut out = ids.to_vec();
+        for s in self.shapes.iter().filter(|s| s.group != 0 && !picked.contains(&s.id)) {
+            if roots.contains(of.entry(s.group).or_insert_with(|| self.root_group(s.group))) {
                 out.push(s.id);
             }
         }
         out
     }
-    /// one group out of `ids` (and whatever they were grouped with); returns the group number
+    /// A group out of `ids`; groups among them stay groups inside it. Ids that are part of one group (picked in the
+    /// layer list) make a group inside that one. Returns the group's number (the one they already are, when they are
+    /// exactly one group: nothing changes then).
     pub fn group(&mut self, ids: &[i32]) -> i32 {
-        let all = self.with_groups(ids);
+        let picked: std::collections::HashSet<i32> = ids.iter().copied().collect();
+        let chains: Vec<(i32, Vec<i32>)> = self.shapes.iter().filter(|s| picked.contains(&s.id)).map(|s| (s.id, self.group_chain(s.group))).collect();
+        let Some((_, first)) = chains.first() else { return 0 };
+        // the innermost group holding all of them
+        let mut depth = (0..first.len()).take_while(|d| chains.iter().all(|(_, c)| c.get(*d) == first.get(*d))).count();
+        while depth > 0 {
+            let g = first[depth - 1];
+            // taking a shape of an inner group takes that whole group: does that make all of `g`?
+            let taken: std::collections::HashSet<i32> = chains.iter().filter_map(|(_, c)| c.get(depth).copied()).collect();
+            let whole = self.shapes.iter().all(|s| {
+                let c = self.group_chain(s.group);
+                c.get(depth - 1) != Some(&g) || picked.contains(&s.id) || c.get(depth).is_some_and(|k| taken.contains(k))
+            });
+            if !whole {
+                break;
+            }
+            if chains.iter().all(|(_, c)| c.len() >= depth) {
+                return g;
+            }
+            depth -= 1;
+        }
+        let parent = depth.checked_sub(1).map(|d| first[d]);
         let g = self.next_group();
-        for s in self.shapes.iter_mut().filter(|s| all.contains(&s.id)) {
+        let mut loose: std::collections::HashSet<i32> = Default::default();
+        for (id, c) in &chains {
+            match c.get(depth) {
+                Some(child) => {
+                    self.group_parents.retain(|(k, _)| k != child);
+                    self.group_parents.push((*child, g));
+                }
+                None => {
+                    loose.insert(*id);
+                }
+            }
+        }
+        for s in self.shapes.iter_mut().filter(|s| loose.contains(&s.id)) {
             s.group = g;
+        }
+        if let Some(p) = parent {
+            self.group_parents.push((g, p));
         }
         g
     }
-    /// a group number no shape on any page has, and no name is kept for (a named group's number is never handed on)
-    fn next_group(&self) -> i32 {
+    /// a group number no shape on any page has, and that no name or group inside a group uses
+    pub fn next_group(&self) -> i32 {
         let used = self.shapes.iter().chain(self.pages.iter().flat_map(|p| p.shapes.iter())).map(|s| s.group);
-        used.chain(self.group_names.iter().map(|(g, _)| *g)).max().unwrap_or(0) + 1
+        let nested = self.group_parents.iter().flat_map(|(a, b)| [*a, *b]);
+        used.chain(nested).chain(self.group_names.iter().map(|(g, _)| *g)).max().unwrap_or(0) + 1
     }
     /// LightBurn's Auto-Group: each outermost closed shape is grouped with what lies inside it (holes, detail).
     /// Pictures stay out. Returns the number of groups made.
@@ -1260,7 +1372,7 @@ impl Document {
         };
         let roots: Vec<usize> = (0..cand.len()).map(root).collect();
         let mut made = 0;
-        let mut g = self.shapes.iter().map(|s| s.group).max().unwrap_or(0);
+        let mut g = self.next_group() - 1;
         for r in 0..cand.len() {
             let members: Vec<i32> = (0..cand.len()).filter(|&i| roots[i] == r).map(|i| cand[i].0).collect();
             if members.len() > 1 && members.contains(&cand[r].0) {
@@ -1273,14 +1385,40 @@ impl Document {
         }
         made
     }
+    /// Takes apart the outermost group wholly among `ids` (locked shapes aside), one level: groups inside it stay
+    /// groups. An id with no such group takes its innermost group apart.
     pub fn ungroup(&mut self, ids: &[i32]) {
-        let all = self.with_groups(ids);
-        for s in self.shapes.iter_mut().filter(|s| all.contains(&s.id)) {
-            s.group = 0;
+        let picked: std::collections::HashSet<i32> = ids.iter().copied().collect();
+        let mut seen: std::collections::HashSet<i32> = Default::default();
+        let mut gone: Vec<i32> = Vec::new();
+        for s in self.shapes.iter().filter(|s| s.group != 0 && picked.contains(&s.id)) {
+            if !seen.insert(s.group) {
+                continue;
+            }
+            let whole = |g: &i32| {
+                let inside = self.groups_inside(*g);
+                self.shapes.iter().filter(|o| inside.contains(&o.group)).all(|o| o.locked || picked.contains(&o.id))
+            };
+            let g = self.group_chain(s.group).into_iter().find(|g| whole(g)).unwrap_or(s.group);
+            if !gone.contains(&g) {
+                gone.push(g);
+            }
         }
-        // a group that is gone takes its name with it
-        let live: Vec<i32> = self.shapes.iter().chain(self.pages.iter().flat_map(|p| p.shapes.iter())).map(|s| s.group).collect();
-        self.group_names.retain(|(g, _)| live.contains(g));
+        for g in gone {
+            let up = self.group_parents.iter().find(|(k, _)| *k == g).map(|(_, p)| *p);
+            self.group_parents.retain(|(k, _)| *k != g);
+            for s in self.shapes.iter_mut().filter(|s| s.group == g) {
+                s.group = up.unwrap_or(0);
+            }
+            match up {
+                Some(p) => self.group_parents.iter_mut().filter(|(_, q)| *q == g).for_each(|(_, q)| *q = p),
+                None => self.group_parents.retain(|(_, q)| *q != g),
+            }
+            // a group that is gone takes its name with it
+            if !self.shapes.iter().chain(self.pages.iter().flat_map(|p| p.shapes.iter())).any(|s| s.group == g) {
+                self.group_names.retain(|(k, _)| *k != g);
+            }
+        }
     }
     /// Swap layer `i` with its neighbour (cut order = list order); shapes follow their layer.
     pub fn move_layer(&mut self, i: usize, up: bool) -> bool {
@@ -1507,6 +1645,13 @@ impl Document {
         }
         let top = d.shapes.iter().chain(d.pages.iter().flat_map(|p| p.shapes.iter())).map(|s| s.id).max().unwrap_or(0);
         d.next_id = d.next_id.max(top + 1); // ids never reused
+        // a group chain that loops (a damaged file) is cut
+        for i in (0..d.group_parents.len()).rev() {
+            let (g, p) = d.group_parents[i];
+            if g <= 0 || p <= 0 || loops(&d.group_parents, g) {
+                d.group_parents.remove(i);
+            }
+        }
         Ok(d)
     }
 
@@ -2106,6 +2251,56 @@ mod tests {
         assert!((b.w() - 70.0).abs() < 0.05 && (b.h() - 25.0).abs() < 0.05, "{b:?}");
         assert!(d.import("txt", "x").is_err());
         assert!(d.import("svg", "<svg></svg>").is_err());
+    }
+
+    #[test]
+    fn groups_nest_and_come_apart_a_level_at_a_time() {
+        let mut d = Document::default();
+        let v: Vec<i32> = (0..6).map(|i| d.add(geom::make_rect(i as f64 * 20.0, 0.0, i as f64 * 20.0 + 10.0, 10.0), 0)).collect();
+        let a = d.group(&v[0..2]);
+        let b = d.group(&v[2..4]);
+        let all = d.group(&[v[0], v[2], v[4]]);
+        let sorted = |mut x: Vec<i32>| {
+            x.sort();
+            x
+        };
+        assert_eq!(sorted(d.with_groups(&[v[1]])), v[0..5], "a pick takes the outermost group");
+        assert_eq!((sorted(d.group_members(a)), sorted(d.group_members(b))), (v[0..2].to_vec(), v[2..4].to_vec()));
+        assert_eq!(d.group(&v[0..5]), all, "grouping a whole group changes nothing");
+        // part of a group, picked in the list: a group inside it
+        let inner = d.group(&[v[0], v[4]]);
+        assert_eq!((d.group_chain(a), sorted(d.group_members(inner))), (vec![all, inner, a], vec![v[0], v[1], v[4]]));
+        let before = d.clone();
+        d.ungroup(&[v[0], v[1], v[4]]); // exactly the inner one
+        assert_eq!((d.group_chain(a), d.find(v[4]).unwrap().group), (vec![all, a], all));
+        // copies have the same tree under new numbers, and their names
+        d.group_names = vec![(a, "Lid".into()), (all, "Box".into())];
+        let src: Vec<Shape> = d.shapes.iter().take(5).cloned().collect();
+        let ids = d.copy_shapes(&src, &Affine::translate(0.0, 50.0));
+        let chain = d.group_chain(d.find(ids[0]).unwrap().group);
+        assert!(chain.len() == 2 && !chain.contains(&a) && !chain.contains(&all));
+        assert_eq!(sorted(d.with_groups(&ids[3..4])), ids);
+        let name = |d: &Document, g: i32| d.group_names.iter().find(|n| n.0 == g).map(|n| n.1.clone());
+        assert_eq!((name(&d, chain[0]), name(&d, chain[1])), (Some("Box".into()), Some("Lid".into())));
+        let one = d.copy_shapes(&src[0..1], &Affine::default());
+        assert_eq!(d.find(one[0]).unwrap().group, 0, "one shape out of a group is no group");
+        // saved and read back; a file whose groups go round in a circle still opens
+        let back = Document::from_json(&d.to_json()).unwrap();
+        assert_eq!(back.group_parents, d.group_parents);
+        let mut bad = before;
+        bad.group_parents.push((all, a));
+        let bad = Document::from_json(&bad.to_json()).unwrap();
+        assert!(bad.group_parents.iter().all(|(g, _)| !loops(&bad.group_parents, *g)));
+        // ungroup: one level at a time
+        d.ungroup(&v[0..5]);
+        assert!(d.find(v[4]).unwrap().group == 0 && d.group_chain(a) == vec![a] && d.group_chain(b) == vec![b]);
+        d.ungroup(&v[0..4]);
+        assert!(v.iter().all(|id| d.find(*id).unwrap().group == 0));
+        // a page copy's groups are its own
+        d.group(&v[0..2]);
+        let g = d.find(v[0]).unwrap().group;
+        d.add_page(true);
+        assert!(d.shapes.iter().all(|s| s.group != g));
     }
 
     #[test]

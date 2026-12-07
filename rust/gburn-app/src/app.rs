@@ -604,6 +604,9 @@ impl Default for MachineSettings {
     }
 }
 
+/// a design's `group_parents` and `group_names`
+type ClipGroups = (Vec<(i32, i32)>, Vec<(i32, String)>);
+
 /// What a name typed in the layer list belongs to
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Named {
@@ -744,6 +747,8 @@ pub struct App {
     show_text: bool,
     /// ⌘C / ⌘X: shapes copied, in their own place
     clip: Vec<gburn_core::Shape>,
+    /// the groups inside groups and group names of the design `clip` was copied from
+    clip_groups: ClipGroups,
     /// Laser panel: burn only the selected shapes
     only_sel: bool,
     /// a saved head position (Set user origin); the job's origin point goes there with Start from = User origin
@@ -1601,6 +1606,7 @@ impl App {
             show_machine: false,
             show_text: false,
             clip: Vec::new(),
+            clip_groups: Default::default(),
             only_sel: false,
             user_origin: get("user_origin").and_then(|s| {
                 let (x, y) = s.split_once(',')?;
@@ -2666,8 +2672,8 @@ impl App {
                 if !self.sel.is_empty() {
                     let m = Affine::translate(5.0, -5.0);
                     let ids = self.edit(|d, sel| {
-                        let copies: Vec<(gburn_core::Contour, usize)> = d.shapes.iter().filter(|s| sel.contains(&s.id)).map(|s| (transformed(&s.contour, &m), s.layer)).collect();
-                        copies.into_iter().map(|(c, l)| d.add(c, l)).collect::<Vec<_>>()
+                        let src: Vec<gburn_core::Shape> = d.shapes.iter().filter(|s| sel.contains(&s.id)).cloned().collect();
+                        d.copy_shapes(&src, &m)
                     });
                     self.sel = ids;
                 }
@@ -2824,8 +2830,13 @@ impl App {
             }
             "group" => {
                 if self.sel.len() > 1 {
-                    self.edit(|d, sel| d.group(sel));
-                    self.sel = self.doc.with_groups(&self.sel);
+                    let before = (self.doc.group_parents.clone(), self.doc.shapes.iter().map(|s| s.group).collect::<Vec<_>>());
+                    let g = self.edit(|d, sel| d.group(sel));
+                    if before == (self.doc.group_parents.clone(), self.doc.shapes.iter().map(|s| s.group).collect()) {
+                        self.revert_edit(); // one group already
+                        self.status = "Those are one group already".into();
+                    }
+                    self.sel = self.doc.group_members(g);
                 }
             }
             "ungroup" => {
@@ -4433,7 +4444,7 @@ impl App {
                 }
                 let layer = self.layer;
                 let ids = self.edit(|d, _| {
-                    let g = d.shapes.iter().map(|s| s.group).max().unwrap_or(0) + 1;
+                    let g = d.next_group();
                     runs.into_iter()
                         .map(|mut r| {
                             let closed = r.len() > 3 && geom::dist(r[0], *r.last().unwrap()) < 1e-6;
@@ -4763,6 +4774,7 @@ impl App {
             "copy" | "cut" => {
                 if !self.sel.is_empty() {
                     self.clip = self.doc.shapes.iter().filter(|s| self.sel.contains(&s.id)).cloned().collect();
+                    self.clip_groups = (self.doc.group_parents.clone(), self.doc.group_names.clone());
                     // the system clipboard gets the outlines as SVG (Inkscape, Illustrator, another GBurn); pasting
                     // that same text back here uses the full copy (layers, pictures)
                     let mut d = self.doc.clone();
@@ -4780,7 +4792,7 @@ impl App {
                 if !self.clip.is_empty() {
                     let at = if cmd == "paste-here" { self.menu_at.take() } else { None };
                     let in_place = cmd == "paste-inplace";
-                    let clip = self.clip.clone();
+                    let (mut clip, (parents, names)) = (self.clip.clone(), self.clip_groups.clone());
                     let ids = self.edit(|d, _| {
                         let mut b = gburn_core::Rect::default();
                         for s in &clip {
@@ -4791,16 +4803,10 @@ impl App {
                             None if in_place => Affine::default(),
                             None => Affine::translate(5.0, -5.0),
                         };
-                        let mut out = Vec::new();
-                        for s in &clip {
-                            let layer = s.layer.min(d.layers.len() - 1);
-                            let id = d.add(transformed(&s.contour, &m), layer);
-                            let n = d.find_mut(id).unwrap();
-                            n.raster = s.raster.clone();
-                            n.name = s.name.clone();
-                            out.push(id);
+                        for s in &mut clip {
+                            s.layer = s.layer.min(d.layers.len() - 1);
                         }
-                        out
+                        d.copy_shapes_from(&clip, &parents, &names, &m)
                     });
                     self.sel = ids;
                 }
@@ -4826,6 +4832,14 @@ impl App {
                             s.locked = false;
                         }
                     });
+                }
+            }
+            c if c.starts_with("groupopen:") => {
+                if let Ok(g) = c[10..].parse::<i32>() {
+                    match self.group_open.iter().position(|k| *k == g) {
+                        Some(p) => drop(self.group_open.remove(p)),
+                        None => self.group_open.push(g),
+                    }
                 }
             }
             c if c.starts_with("layeropen:") => {
@@ -6854,9 +6868,8 @@ impl App {
                 }
                 // Settings: an import as one group, in the middle of the bed
                 if self.prefs.import_group && self.sel.len() > 1 {
-                    let g = self.doc.shapes.iter().map(|s| s.group).max().unwrap_or(0) + 1;
                     let ids = self.sel.clone();
-                    self.doc.shapes.iter_mut().filter(|s| ids.contains(&s.id) && s.group == 0).for_each(|s| s.group = g);
+                    self.doc.group(&ids); // the file's own groups stay groups inside it
                 }
                 if self.prefs.import_centre && !self.sel.is_empty() {
                     let b = self.doc.bounds_of(&self.sel);
@@ -10902,7 +10915,7 @@ impl App {
             ids: Vec<i32>,
             label: String,
             locked: bool,
-            inner: bool,
+            depth: usize,
         }
         let kind = |s: &gburn_core::Shape| -> String {
             if !s.name.is_empty() {
@@ -10919,43 +10932,59 @@ impl App {
         };
         // a hidden layer's shapes can't be picked here either
         let hidden = !self.doc.layers[li].visible;
-        let mut seen = std::collections::HashSet::new();
+        // every shape with the groups it is in (outermost first), worked out once per group
+        let mut chains: std::collections::HashMap<i32, Vec<i32>> = Default::default();
+        for s in &self.doc.shapes {
+            chains.entry(s.group).or_insert_with(|| self.doc.group_chain(s.group));
+        }
+        let all: Vec<(&gburn_core::Shape, &[i32])> = self.doc.shapes.iter().map(|s| (s, chains[&s.group].as_slice())).collect();
+        // depth first, off a stack: a shape, or a group and (when open) what is in it
+        enum Todo<'a> {
+            Shape(&'a gburn_core::Shape, usize),
+            Group(i32, usize),
+        }
+        // what `from` holds one level down: lone shapes and groups, in drawing order
+        let level = |from: &[(&gburn_core::Shape, &[i32])], depth: usize| -> Vec<(i32, bool)> {
+            let mut seen = std::collections::HashSet::new();
+            from.iter().filter_map(|(s, c)| c.get(depth).map_or(Some((s.id, false)), |g| seen.insert(*g).then_some((*g, true)))).collect()
+        };
+        let by_id: std::collections::HashMap<i32, &gburn_core::Shape> = self.doc.shapes.iter().map(|s| (s.id, s)).collect();
+        let todo = |v: Vec<(i32, bool)>, depth: usize| -> Vec<Todo> { v.into_iter().rev().map(|(k, group)| if group { Todo::Group(k, depth) } else { Todo::Shape(by_id[&k], depth) }).collect() };
+        let here: Vec<_> = all.iter().filter(|(s, _)| s.layer == li).copied().collect();
+        let mut stack = todo(level(&here, 0), 0);
         let mut lines: Vec<Line> = Vec::new();
         let mut more = 0;
-        for s in self.doc.shapes.iter().filter(|s| s.layer == li) {
-            if !seen.insert(if s.group != 0 { s.group } else { -s.id }) {
-                continue;
-            }
+        while let Some(t) = stack.pop() {
             if lines.len() >= MAX {
                 more += 1;
                 continue;
             }
-            if s.group == 0 {
-                lines.push(Line { what: Named::Shape(s.id), ids: vec![s.id], label: kind(s), locked: s.locked || hidden, inner: false });
-                continue;
-            }
-            let members: Vec<&gburn_core::Shape> = self.doc.shapes.iter().filter(|o| o.group == s.group).collect();
-            // a group's name: the one typed for it, else its text's words, else the name its shapes share, else "Group"
-            let what = if let Some((_, n)) = self.doc.group_names.iter().find(|(g, n)| *g == s.group && !n.is_empty()) {
-                n.clone()
-            } else if let Some(t) = &s.text {
-                format!("“{}”", t.text.lines().next().unwrap_or(""))
-            } else if !s.name.is_empty() && members.iter().all(|o| o.name == s.name) {
-                s.name.clone()
-            } else {
-                "Group".into()
-            };
-            lines.push(Line { what: Named::Group(s.group), ids: members.iter().map(|o| o.id).collect(), label: format!("{what} · {}", members.len()), locked: hidden || members.iter().any(|o| o.locked), inner: false });
-            if self.group_open.contains(&s.group) {
-                for o in members.iter().take(MAX) {
-                    lines.push(Line { what: Named::Shape(o.id), ids: vec![o.id], label: kind(o), locked: o.locked || hidden, inner: true });
+            match t {
+                Todo::Shape(s, depth) => lines.push(Line { what: Named::Shape(s.id), ids: vec![s.id], label: kind(s), locked: s.locked || hidden, depth }),
+                Todo::Group(g, depth) => {
+                    let members: Vec<_> = all.iter().filter(|(_, c)| c.get(depth) == Some(&g)).copied().collect();
+                    let s = members[0].0;
+                    // its name: the one typed for it, else its text's words (one text), else the name its shapes share, else "Group"
+                    let what = if let Some((_, n)) = self.doc.group_names.iter().find(|(k, n)| *k == g && !n.is_empty()) {
+                        n.clone()
+                    } else if let Some(t) = s.text.as_ref().filter(|_| s.group == g && members.iter().all(|(o, _)| o.group == g)) {
+                        format!("“{}”", t.text.lines().next().unwrap_or(""))
+                    } else if !s.name.is_empty() && members.iter().all(|(o, _)| o.name == s.name) {
+                        s.name.clone()
+                    } else {
+                        "Group".into()
+                    };
+                    lines.push(Line { what: Named::Group(g), ids: members.iter().map(|(o, _)| o.id).collect(), label: format!("{what} · {}", members.len()), locked: hidden || members.iter().any(|(o, _)| o.locked), depth });
+                    if self.group_open.contains(&g) {
+                        stack.extend(todo(level(&members, depth + 1), depth + 1));
+                    }
                 }
             }
         }
         if lines.is_empty() {
             ui.label(RichText::new(format!("      {}", tr("Nothing on this layer yet"))).color(theme::text_dim()).size(11.0));
         }
-        for Line { what, ids, label, locked, inner } in lines {
+        for Line { what, ids, label, locked, depth } in lines {
             // no drag on a phone or under a finger: there a swipe scrolls the page (the right-click menu moves lines instead)
             let touch = self.phone || ui.input(|i| i.any_touches());
             let (row, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), if touch { Sense::click() } else { Sense::click_and_drag() });
@@ -10967,20 +10996,17 @@ impl App {
             } else if resp.hovered() {
                 ui.painter().rect_filled(row, 4.0, theme::raised_hover());
             }
-            let x = row.min.x + if inner { 40.0 } else { 22.0 };
+            let x = row.min.x + 22.0 + 18.0 * depth.min(6) as f32;
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(pos2(x, row.min.y), pos2(row.max.x - 6.0, row.max.y))).layout(egui::Layout::left_to_right(egui::Align::Center)));
             child.style_mut().interaction.selectable_labels = false;
             // a group folds out to its members; a shape gets a dot
             if let Named::Group(g) = what {
                 let open = self.group_open.contains(&g);
                 if IconButton::new(if open { "chevron-down" } else { "chevron-right" }).tip("Show / hide what's in this group").size(12.0).tint(theme::text_dim()).show(&mut child).clicked() {
-                    match self.group_open.iter().position(|k| *k == g) {
-                        Some(p) => drop(self.group_open.remove(p)),
-                        None => self.group_open.push(g),
-                    }
+                    self.pending_cmd = Some(format!("groupopen:{g}"));
                 }
             } else {
-                child.add_space(4.0);
+                child.add_space(22.0); // under the group names
             }
             if self.obj_rename.as_ref().is_some_and(|r| r.0 == what) {
                 let was = match what {
@@ -19536,6 +19562,29 @@ mod tests {
         let (_, r) = *a.obj_rows.iter().rfind(|(id, _)| *id == on0[1]).unwrap();
         click(&mut a, &mut frame, r.center(), PointerButton::Primary);
         assert_eq!(a.sel, vec![on0[1]], "a member's line selects that shape");
+        // a group inside a group: its line sits under the outer one, and a click on it selects just its shapes
+        let extra = a.doc.shapes.iter().find(|s| s.layer == 0 && s.group == 0).unwrap().id;
+        let outer = a.doc.group(&[on0[0], extra]);
+        a.group_open = vec![outer];
+        frame(&mut a, vec![]);
+        let rows: Vec<_> = a.obj_targets.iter().filter(|t| t.1.iter().any(|id| on0.contains(id) || *id == extra)).cloned().collect();
+        assert_eq!(rows.len(), 3, "outer group, inner group, lone shape: {rows:?}");
+        let inner = rows.iter().find(|t| t.1.len() == 2).unwrap();
+        click(&mut a, &mut frame, inner.0.center(), PointerButton::Primary);
+        assert!(a.sel.len() == 2 && on0.iter().all(|id| a.sel.contains(id)), "{:?}", a.sel);
+        // duplicated and pasted, the groups come along
+        a.sel = a.doc.group_members(outer);
+        for cmd in ["dup", "paste"] {
+            if cmd == "paste" {
+                a.run(&ctx, "copy");
+            }
+            a.run(&ctx, cmd);
+            assert!(a.sel.len() == 3 && a.doc.with_groups(&a.sel[..1]).len() == 3, "{cmd} lost the groups");
+            a.run(&ctx, "undo");
+            a.sel = a.doc.group_members(outer);
+        }
+        a.run(&ctx, "ungroup");
+        assert!(a.doc.group_chain(g) == vec![g] && a.doc.find(extra).unwrap().group == 0, "one level came apart");
         // names: a group's is kept with the design and doesn't rename its shapes; a layer's is typed on its row
         a.obj_rename = Some((Named::Group(g), "Lid".into()));
         frame(&mut a, vec![]);

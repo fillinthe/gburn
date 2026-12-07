@@ -52,6 +52,9 @@ pub struct Serial {
     out: Vec<u8>,
 }
 
+/// a job lost part way: Preview's slider sits where the lines stopped, so Start here picks it up after a reconnect
+const RESUME_HINT: &str = ". The job stopped part way: reconnect, then Preview › ··· › Start here (the slider is where the lines stopped: move it back a little, the controller had some queued)";
+
 /// Write as much of `out` as `w` takes now and keep the rest. A port or socket that is only busy (a write timeout, would
 /// block, 0 bytes taken: Windows' "failed to write whole buffer") is not lost; any other error is, once.
 #[cfg(not(target_arch = "wasm32"))]
@@ -1360,11 +1363,14 @@ impl Laser {
                     " It went away again after reopening: the board keeps restarting. Try another cable or USB socket, or the desktop app"
                 } else if !self.status.valid {
                     " The laser never answered: check it is switched on, that this is its port, and the baud rate in Machine Settings"
+                } else if matches!(self.job, Job::Running | Job::Paused) {
+                    RESUME_HINT
                 } else {
-                    ""
+                    " It had been connected and idle: was it switched off or unplugged? Connect again"
                 };
+                // the time connected goes into the text so the error log tells a restart from an unplug
                 self.note(&format!("Lost the port after {:.0} s: {e}", self.web_age));
-                self.alert = Some(format!("Lost the port: {}.{why}", e.trim_end_matches('.')));
+                self.alert = Some(format!("Lost the port after {:.0} s: {}.{why}", self.web_age, e.trim_end_matches('.')));
                 self.disconnect();
                 return;
             }
@@ -1451,7 +1457,7 @@ impl Laser {
             self.note(&format!("Lost the laser: {e}"));
             // mid-job: Preview's slider sits where the lines stopped, so Start here picks it up after a reconnect
             let resume = if matches!(self.job, Job::Running | Job::Paused) {
-                ". The job stopped part way: reconnect, then Preview › ··· › Start here (the slider is where the lines stopped: move it back a little, the controller had some queued)"
+                RESUME_HINT
             } else {
                 ""
             };

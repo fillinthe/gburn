@@ -15,7 +15,12 @@ rustup target add aarch64-apple-darwin x86_64-apple-darwin >/dev/null
 # no home folder (user name) and no folder names above the projects in the public files
 export RUSTFLAGS="--remap-path-prefix=$HOME=~ --remap-path-prefix=$(cd ../.. && pwd)=src"
 MACOSX_DEPLOYMENT_TARGET=11.0 cargo build -p gburn-app --profile dist --features screenshot --target aarch64-apple-darwin
-MACOSX_DEPLOYMENT_TARGET=10.13 cargo build -p gburn-app --profile dist --features screenshot --target x86_64-apple-darwin
+# 10.15, not lower: below 10.14.4 the linker points the camera's CoreMedia at a bundled @rpath/libswiftCoreMedia.dylib that
+# isn't there, and every Intel Mac quit at launch (ticket #274, 0.4.x); 10.15 uses the system's Swift in /usr/lib/swift
+MACOSX_DEPLOYMENT_TARGET=10.15 cargo build -p gburn-app --profile dist --features screenshot --target x86_64-apple-darwin
+for a in arm64 x86_64; do
+    if otool -arch $a -L target/*/dist/gburn 2>/dev/null | grep -q '@rpath/libswift'; then echo "the $a build needs a Swift library it doesn't carry" >&2; exit 1; fi
+done
 
 APP="$OUT/GBurn.app"
 rm -rf "$APP"

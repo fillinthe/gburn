@@ -2,6 +2,12 @@
 
 Every GBurn release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gburn/releases).
 
+## 0.4.21
+
+- **Intel Macs start again.** GBurn quit at launch on Macs with an Intel processor. It now opens on macOS 10.15 (Catalina) and later.
+- **Groups inside groups.** Group shapes that are already grouped; Ungroup opens one level at a time. Duplicate and Paste keep groups, text and the shapes' own settings.
+- **A lost USB link explains itself.** When the laser's USB port drops, the message says how long it had been connected, and mid-job it tells you how to pick up again with Start here.
+
 ## 0.4.20
 
 - **What's on each layer.** The arrow on a layer row folds out a list of its groups and shapes, all burnt with that layer's settings. Click a line to select it, open a group to see its shapes.
