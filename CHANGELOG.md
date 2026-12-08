@@ -2,6 +2,11 @@
 
 Every GBurn release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gburn/releases).
 
+## 0.4.22
+
+- **No Donate for supporters.** Pro subscribers and founders no longer see Help › Donate.
+- **Fewer false problem reports.** A laser switched off or unplugged while idle is no longer sent as a problem report; a link lost mid-job still is.
+
 ## 0.4.21
 
 - **Intel Macs start again.** GBurn quit at launch on Macs with an Intel processor. It now opens on macOS 10.15 (Catalina) and later.

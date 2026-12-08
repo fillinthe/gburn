@@ -10305,7 +10305,10 @@ impl App {
             m.item("User Manual", "", true, "docs");
             m.item("Report a Problem…", "", true, "report");
             m.item("GBurn Website", "", true, "site");
-            m.item("♥ Donate to GBurn…", "", true, "donate");
+            // paying accounts and founders (the server gives both the pro plan) never see Donate
+            if self.cloud.ent.plan != "pro" {
+                m.item("♥ Donate to GBurn…", "", true, "donate");
+            }
             m.sep();
             m.item("About GBurn", "", true, "about");
         });
@@ -13001,7 +13004,9 @@ impl App {
     /// The web always; the desktop only while signed in (`Cloud::report`).
     fn report_problem(&mut self) {
         // "No port picked" = the browser's port list was closed: someone's choice, not a fault to log
-        if !is_error_text(&self.status) || self.status == self.reported || self.status.starts_with("No port picked") {
+        // a link lost with no job running = a laser switched off or unplugged: someone's choice, not a fault to log
+        let idle_loss = self.status.starts_with("Lost the") && !self.status.contains("job stopped");
+        if !is_error_text(&self.status) || self.status == self.reported || self.status.starts_with("No port picked") || idle_loss {
             return;
         }
         self.reported = self.status.clone();
