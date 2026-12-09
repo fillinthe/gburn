@@ -2,6 +2,11 @@
 
 Every GBurn release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gburn/releases).
 
+## 0.4.23
+
+- **GRBL lasers run at full speed.** GBurn sent a job to a USB or network GRBL laser only as often as its window redrew, so engraves with many short moves (pictures, fills) ran slower than in LaserGRBL. The connection now keeps the laser's buffer full by itself.
+- **Shorter G-code.** An X or Y that hasn't changed is left out of each line, so a picture engrave sends about a third less over the cable.
+
 ## 0.4.22
 
 - **No Donate for supporters.** Pro subscribers and founders no longer see Help › Donate.

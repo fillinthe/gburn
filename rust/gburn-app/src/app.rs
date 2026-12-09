@@ -19075,6 +19075,12 @@ impl eframe::App for App {
                 self.laser.jog_cancel();
             }
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
+            // the browser has no thread to keep GRBL's buffer full (the desktop's `Paced` link does): feed it every
+            // screen frame while a job runs
+            #[cfg(target_arch = "wasm32")]
+            if matches!(self.laser.job_state(), laser::Job::Running) {
+                ctx.request_repaint();
+            }
             if self.home_at.is_some_and(|at| t >= at) {
                 self.home_at = None;
                 if !self.laser.is_galvo() && matches!(self.laser.job_state(), laser::Job::None) {

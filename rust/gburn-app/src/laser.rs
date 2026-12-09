@@ -1,6 +1,7 @@
 //! The machine side: a link (serial port, or the built-in simulated GRBL controller) and the GRBL conversation over
-//! it: status polling, jogging, homing, framing, streaming a job with buffer accounting. No threads: the app calls
-//! `tick` every frame and the link hands over whatever bytes arrived. Safety: nothing here fires the laser except a
+//! it: status polling, jogging, homing, framing, streaming a job with buffer accounting. The app calls `tick` every
+//! frame and the link hands over whatever bytes arrived; on the desktop a USB / network GRBL link (`Paced`) keeps the
+//! controller's buffer full from its own thread between frames. Safety: nothing here fires the laser except a
 //! job started with `start`; `frame` moves with the beam off.
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -22,6 +23,157 @@ pub trait Link {
     /// simulated time moves with the app's clock
     fn tick(&mut self, _dt: f64) {}
     fn name(&self) -> String;
+    /// GRBL's character counting done by the link itself (`Paced`): on = lines wait for buffer room there
+    fn pace(&mut self, _on: bool) {}
+    fn paced(&self) -> bool {
+        false
+    }
+}
+
+/// A desktop link run on its own thread that keeps GRBL's 128-byte buffer full by itself, answer by answer. The app
+/// only looks every frame (50 ms, slower when the window is hidden), and a picture's short lines run faster than that:
+/// a job fed from the frame loop crawled where LaserGRBL ran at full speed (ticket #294, 2026-12-09). Realtime bytes
+/// (? ! ~ reset, overrides) go out at once; a reset forgets everything queued. Off (Marlin, xTool) = bytes pass straight on.
+#[cfg(not(target_arch = "wasm32"))]
+pub struct Paced {
+    tx: std::sync::mpsc::Sender<PaceMsg>,
+    rx: std::sync::mpsc::Receiver<Result<Vec<u8>, String>>,
+    name: String,
+    on: Option<bool>,
+    err: Option<String>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+enum PaceMsg {
+    Bytes(Vec<u8>),
+    Pace(bool),
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Paced {
+    pub fn new(mut link: Box<dyn Link + Send>) -> Paced {
+        use std::sync::mpsc::{channel, TryRecvError};
+        let name = link.name();
+        let (tx, wrx) = channel::<PaceMsg>();
+        let (wtx, rx) = channel();
+        std::thread::spawn(move || {
+            let (mut q, mut fly) = (VecDeque::<Vec<u8>>::new(), VecDeque::<usize>::new());
+            let (mut used, mut on, mut pend, mut part) = (0usize, false, Vec::new(), Vec::new());
+            let realtime = |c: u8| matches!(c, b'?' | b'!' | b'~' | 0x18) || c >= 0x80;
+            loop {
+                let mut busy = false;
+                loop {
+                    match wrx.try_recv() {
+                        Ok(PaceMsg::Pace(p)) => {
+                            (on, used) = (p, 0);
+                            fly.clear();
+                        }
+                        Ok(PaceMsg::Bytes(b)) if !on => {
+                            q.drain(..).for_each(|l| link.send(&l));
+                            link.send(&b);
+                        }
+                        Ok(PaceMsg::Bytes(b)) => {
+                            for c in b {
+                                if pend.is_empty() && realtime(c) {
+                                    link.send(&[c]);
+                                    if c == 0x18 {
+                                        used = 0;
+                                        q.clear();
+                                        fly.clear();
+                                    }
+                                } else {
+                                    pend.push(c);
+                                    if c == b'\n' {
+                                        q.push_back(std::mem::take(&mut pend));
+                                    }
+                                }
+                            }
+                        }
+                        Err(TryRecvError::Empty) => break,
+                        Err(TryRecvError::Disconnected) => return,
+                    }
+                    busy = true;
+                }
+                // as many whole lines as GRBL's buffer holds (127 bytes; a longer line goes alone)
+                while let Some(l) = q.front() {
+                    if !fly.is_empty() && used + l.len() > gcarve_core::grbl::RX_BUFFER - 1 {
+                        break;
+                    }
+                    link.send(l);
+                    (used, busy) = (used + l.len(), true);
+                    fly.push_back(l.len());
+                    q.pop_front();
+                }
+                let got = link.recv();
+                for &c in &got {
+                    if c != b'\n' {
+                        if c != b'\r' {
+                            part.push(c);
+                        }
+                        continue;
+                    }
+                    let line = String::from_utf8_lossy(&part);
+                    let line = line.trim();
+                    if line == "ok" || line.starts_with("error") {
+                        used -= fly.pop_front().unwrap_or(0).min(used);
+                    } else if line.starts_with("Grbl") {
+                        // a restart answers nothing that was waiting
+                        used = 0;
+                        fly.clear();
+                    }
+                    part.clear();
+                }
+                if !got.is_empty() {
+                    busy = true;
+                    if wtx.send(Ok(got)).is_err() {
+                        return;
+                    }
+                }
+                if let Some(e) = link.error() {
+                    let _ = wtx.send(Err(e));
+                    return;
+                }
+                if !busy {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+            }
+        });
+        Paced { tx, rx, name, on: None, err: None }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Link for Paced {
+    fn send(&mut self, bytes: &[u8]) {
+        let _ = self.tx.send(PaceMsg::Bytes(bytes.to_vec()));
+    }
+    fn recv(&mut self) -> Vec<u8> {
+        let mut out = Vec::new();
+        while let Ok(m) = self.rx.try_recv() {
+            match m {
+                Ok(b) => out.extend(b),
+                Err(e) => {
+                    self.err.get_or_insert(e);
+                }
+            }
+        }
+        out
+    }
+    fn error(&mut self) -> Option<String> {
+        self.err.take()
+    }
+    fn name(&self) -> String {
+        self.name.clone()
+    }
+    fn pace(&mut self, on: bool) {
+        if self.on != Some(on) {
+            self.on = Some(on);
+            let _ = self.tx.send(PaceMsg::Pace(on));
+        }
+    }
+    fn paced(&self) -> bool {
+        self.on == Some(true)
+    }
 }
 
 /// gcarve-core's grblHAL-like controller, run in the app: test the whole flow without a laser.
@@ -793,7 +945,7 @@ impl Laser {
         self.f1_host = addr.split(':').next().unwrap_or("").to_string();
         #[cfg(not(target_arch = "wasm32"))]
         let link: Box<dyn Link> =
-            Box::new(Tcp::open(addr).map_err(|e| if self.f1 { format!("{e} (xTool firmware 40.51 and later closed port 8780: GBurn only reaches an F1 on older firmware)") } else { e })?);
+            Box::new(Paced::new(Box::new(Tcp::open(addr).map_err(|e| if self.f1 { format!("{e} (xTool firmware 40.51 and later closed port 8780: GBurn only reaches an F1 on older firmware)") } else { e })?)));
         #[cfg(target_arch = "wasm32")]
         let link: Box<dyn Link> = {
             let (host, port) = addr.split_once(':').unwrap_or((addr, "23"));
@@ -806,7 +958,7 @@ impl Laser {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn connect_serial(&mut self, path: &str, baud: u32) -> Result<(), String> {
         let s = Serial::open(path, baud, !self.xtool)?; // xTool's own LightBurn profile opens with DTR off
-        self.attach(Box::new(s), false);
+        self.attach(Box::new(Paced::new(Box::new(s))), false);
         self.serial = Some((path.to_string(), baud));
         self.link_age = 0.0;
         Ok(())
@@ -1105,6 +1257,12 @@ impl Laser {
             return self.note(&format!("Job started: {} lines", self.x_total));
         }
         self.streamer.load(lines);
+        // a link that keeps GRBL's buffer full itself gets lines well ahead, so none waits for the next frame
+        let paced = self.link.as_mut().is_some_and(|l| {
+            l.pace(!self.marlin && !self.sync);
+            l.paced()
+        });
+        self.streamer.set_window(if paced { 1 << 16 } else { 0 });
         self.streamer.start();
         (self.held, self.sent, self.side_oks, self.last_on) = (VecDeque::new(), 0, 0, String::new());
         self.job = Job::Running;
@@ -2070,6 +2228,62 @@ mod tests {
         }
         assert_eq!(l.job, Job::Done, "{:?}", l.log);
         assert!(l.name().starts_with("GRBL at 127.0.0.1:"));
+    }
+
+    /// ticket #294: a picture's short lines ran slower than LaserGRBL because the job was only fed once a frame. The
+    /// link's own thread keeps GRBL's buffer full: a 3000-line job finishes in a few seconds of slow frames, and the stand-in
+    /// (which works through one line every 50 µs) never holds more than its 128 bytes unanswered.
+    #[test]
+    fn a_job_keeps_the_controllers_buffer_full_between_frames() {
+        use std::io::{Read, Write};
+        let lis = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = lis.local_addr().unwrap().port();
+        let most = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let most2 = most.clone();
+        std::thread::spawn(move || {
+            let (mut c, _) = lis.accept().unwrap();
+            c.set_nonblocking(true).unwrap();
+            let (mut held, mut buf) = (Vec::<u8>::new(), [0u8; 4096]);
+            loop {
+                match c.read(&mut buf) {
+                    Ok(0) => return,
+                    Ok(n) => held.extend(buf[..n].iter().filter(|&&b| b != b'?')),
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                    Err(_) => return,
+                }
+                most2.fetch_max(held.len(), std::sync::atomic::Ordering::SeqCst);
+                if let Some(i) = held.iter().position(|&b| b == b'\n') {
+                    held.drain(..=i);
+                    std::thread::sleep(std::time::Duration::from_micros(50));
+                    if c.write_all(b"ok\r\n").is_err() {
+                        return;
+                    }
+                } else {
+                    std::thread::sleep(std::time::Duration::from_micros(50));
+                }
+            }
+        });
+        let mut l = Laser::default();
+        l.connect_tcp(&format!("127.0.0.1:{port}")).unwrap();
+        let mut t = 0.0;
+        for _ in 0..10 {
+            t += 0.02;
+            l.tick(t, 0.02);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let job: Vec<String> = (0..3000).map(|i| format!("G1 X{}.{} S{}", i % 100, i % 10, i % 1000)).collect();
+        l.start(&job, t);
+        let mut frames = 0;
+        while l.job == Job::Running && frames < 40 {
+            t += 0.25;
+            l.tick(t, 0.25);
+            frames += 1;
+            std::thread::sleep(std::time::Duration::from_millis(250)); // a hidden window's slow frames
+        }
+        assert_eq!(l.job, Job::Done, "{frames} frames: {:?}", l.progress());
+        assert!(frames <= 20, "{frames} frames for 3000 lines (fed a frame at a time it took hundreds)");
+        let most = most.load(std::sync::atomic::Ordering::SeqCst);
+        assert!(most <= 128, "{most} bytes waited unanswered: GRBL's buffer would overflow");
     }
 
     /// the simulated laser runs a small job end to end through the same code a real GRBL would see

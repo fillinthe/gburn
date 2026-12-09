@@ -426,7 +426,58 @@ pub fn gcode(doc: &Document, plan: &Plan, o: GcodeOptions) -> String {
     if xtool {
         g += "M6\nM7 S0 N0 D10\n"; // the job's end, the exhaust fan off
     }
-    g
+    drop_repeated_axes(&g)
+}
+
+/// LaserGRBL's way: an X or Y that hasn't changed since the last move is left out, so a picture's rows go over the
+/// cable a third shorter (ticket #294: GBurn ran slower than LaserGRBL on the same engrave). A move keeps at least one
+/// axis word (GRBL refuses a G1 with none); relative mode, G92, homing, a units change or any other line naming X / Y
+/// start the count again.
+fn drop_repeated_axes(g: &str) -> String {
+    let mut out = String::with_capacity(g.len());
+    let (mut last, mut rel) = ([None::<&str>, None], false);
+    for line in g.lines() {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let axis = |w: &str| match w.as_bytes().first() {
+            Some(b'X') => Some(0),
+            Some(b'Y') => Some(1),
+            _ => None,
+        };
+        let first = words.first().copied().unwrap_or("");
+        if matches!(first, "G0" | "G1") && !rel {
+            let (mut keep, mut moved, mut spare) = (Vec::with_capacity(words.len()), false, None);
+            for &w in &words {
+                match axis(w) {
+                    Some(k) if last[k] == Some(&w[1..]) => {
+                        spare.get_or_insert(w);
+                    }
+                    Some(k) => {
+                        last[k] = Some(&w[1..]);
+                        moved = true;
+                        keep.push(w);
+                    }
+                    None => keep.push(w),
+                }
+            }
+            if let Some(w) = spare.filter(|_| !moved) {
+                keep.insert(1, w);
+            }
+            out += &keep.join(" ");
+        } else {
+            match first {
+                "G91" => rel = true,
+                "G90" => rel = words.contains(&"G91"),
+                _ => {}
+            }
+            let resets = ["G92", "G28", "G30", "G53", "G20", "G21", "$H"].iter().any(|c| first.starts_with(c));
+            if resets || words.iter().skip(1).any(|w| axis(w).is_some()) {
+                last = [None, None];
+            }
+            out += line;
+        }
+        out.push('\n');
+    }
+    out
 }
 
 #[cfg(test)]
@@ -509,6 +560,12 @@ mod tests {
     }
 
     #[test]
+    fn unchanged_axes_are_left_out_but_every_move_keeps_one() {
+        let g = "G0 X1 Y2\nG1 X3 Y2 S5\nG1 X3 Y2\nG91\nG0 Z1\nG1 X3 Y2\nG90\nG92 X0 Y0\nG1 X3 Y2\nG1 X3 Y4\n";
+        assert_eq!(drop_repeated_axes(g), "G0 X1 Y2\nG1 X3 S5\nG1 X3\nG91\nG0 Z1\nG1 X3 Y2\nG90\nG92 X0 Y0\nG1 X3 Y2\nG1 Y4\n");
+    }
+
+    #[test]
     fn swapped_axes_and_blank_runs_as_rapids() {
         let mut d = Document::default();
         d.add(crate::geom::make_rect(0.0, 0.0, 10.0, 4.0), 0);
@@ -518,7 +575,7 @@ mod tests {
         // a 10 wide × 4 tall box: swapped, every X is ≤ 4 (design Y) and Y reaches 10 (design X)
         let val = |l: &str, c: char| l.split_whitespace().find(|w| w.starts_with(c)).and_then(|w| w[1..].parse::<f64>().ok());
         let g1: Vec<&str> = g.lines().filter(|l| l.starts_with("G1")).collect();
-        assert!(g1.iter().all(|l| val(l, 'X').is_some_and(|x| x <= 4.0 + 1e-6)), "{g}");
+        assert!(!g1.is_empty() && g1.iter().all(|l| val(l, 'X').is_none_or(|x| x <= 4.0 + 1e-6)), "{g}"); // an unchanged X is left out
         assert!(g1.iter().any(|l| val(l, 'Y').is_some_and(|y| y >= 10.0 - 1e-6)), "{g}");
         let plain = gcode(&d, &p, GcodeOptions::default());
         let fast = gcode(&d, &p, GcodeOptions { blank_g0: true, ..Default::default() });
@@ -700,7 +757,7 @@ mod tests {
         let g = gcode(&d, &p, GcodeOptions { shift: crate::pt(100.0, 50.0), home_after: false, ..Default::default() });
         assert_eq!(g.matches("G4 P0.02").count(), 3, "{g}");
         assert!(g.contains("G0 X100 Y50\nM3 S500\n"), "{g}");
-        assert!(g.contains("G0 X110 Y50\n"));
+        assert!(g.contains("G0 X110\n"), "the unchanged Y is left out: {g}");
         let prog = gcarve_core::parse_program(&g, 1000.0);
         assert!(prog.errors.is_empty(), "{:?}", prog.errors);
     }
