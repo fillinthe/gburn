@@ -2,6 +2,12 @@
 
 Every GBurn release, newest first. Downloads are on the [releases page](https://github.com/gworkshopapps/gburn/releases).
 
+## 0.4.26
+
+- **Vietnamese (Tiếng Việt).** Settings › General › Language. Words in the shared GWorkshop dialogs follow when the next shared update lands.
+- View › Show / Hide Names Under the Tools is translated in every language.
+- Update checks now go to the app's new home on GitHub (gworkshopapps/gburn). Older copies keep finding updates through GitHub's redirect.
+
 ## 0.4.25
 
 - **Review card before Start works again in the desktop app.** It is meant to show what's about to burn (machine, time, each layer's settings and any warnings) before Start, but the desktop app had been skipping it. Turn it off in Settings if you don't want it.

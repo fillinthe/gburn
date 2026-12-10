@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::RwLock;
 
 /// (code, the language's own name)
-pub const LANGS: [(&str, &str); 12] = [
+pub const LANGS: [(&str, &str); 13] = [
     ("en", "English"),
     ("es", "Español"),
     ("fr", "Français"),
@@ -16,6 +16,7 @@ pub const LANGS: [(&str, &str); 12] = [
     ("nl", "Nederlands"),
     ("pl", "Polski"),
     ("tr", "Türkçe"),
+    ("vi", "Tiếng Việt"),
     ("ja", "日本語"),
     ("zh", "简体中文"),
     ("ko", "한국어"),
@@ -36,6 +37,7 @@ fn source(code: &str) -> &'static str {
         "pl" => include_str!("lang/pl.txt"),
         "tr" => include_str!("lang/tr.txt"),
         "ko" => include_str!("lang/ko.txt"),
+        "vi" => include_str!("lang/vi.txt"),
         _ => "",
     }
 }

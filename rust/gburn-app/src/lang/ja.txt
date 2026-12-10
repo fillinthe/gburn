@@ -1235,3 +1235,5 @@ Laser greyed out? Ask us to support it	レーザーがグレー表示？対応�
 K40 power	K40 の出力
 set by the layer's power (pulses)	レイヤーの出力で設定（パルス）
 Ask Us to Support My Laser…	自分のレーザーへの対応をリクエスト…
+Show Names Under the Tools	ツールの下に名前を表示
+Hide Names Under the Tools	ツールの下の名前を隠す

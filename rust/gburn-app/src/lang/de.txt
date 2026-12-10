@@ -1235,3 +1235,5 @@ Laser greyed out? Ask us to support it	Laser ausgegraut? Bitte uns, ihn zu unter
 K40 power	K40-Leistung
 set by the layer's power (pulses)	nach der Leistung der Ebene (Pulse)
 Ask Us to Support My Laser…	Unterstützung für meinen Laser anfragen…
+Show Names Under the Tools	Namen unter den Werkzeugen zeigen
+Hide Names Under the Tools	Namen unter den Werkzeugen ausblenden

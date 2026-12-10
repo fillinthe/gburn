@@ -45,3 +45,6 @@ wasm-bindgen = "=0.2.129"
 web-sys = { version = "0.3", features = ["console", "Window", "Document", "HtmlCanvasElement", "Element", "Location", "WebSocket", "BinaryType", "MessageEvent", "Event", "Navigator", "MediaDevices", "MediaStream", "MediaStreamConstraints", "MediaStreamTrack", "HtmlVideoElement", "HtmlMediaElement", "CanvasRenderingContext2d", "ImageData"] }
 js-sys = "0.3"
 getrandom = { version = "0.3", features = ["wasm_js"] }
+
+[dev-dependencies]
+ehttp = "0.6"  # the moved-repository test makes the updater's own requests

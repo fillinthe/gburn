@@ -1235,3 +1235,5 @@ Laser greyed out? Ask us to support it	Lazer gri mi? Desteklememizi iste
 K40 power	K40 gücü
 set by the layer's power (pulses)	katmanın gücüne göre (darbeler)
 Ask Us to Support My Laser…	Lazerim için destek iste…
+Show Names Under the Tools	Araçların altında adları göster
+Hide Names Under the Tools	Araçların altındaki adları gizle

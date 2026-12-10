@@ -1218,7 +1218,7 @@ impl App {
         // before the first frame: a double-click that launched us sends its file right after start-up
         #[cfg(target_os = "macos")]
         crate::native::accept_opened_files(&cc.egui_ctx);
-        gcarve_ui::help::init("fillinthe/gburn", env!("CARGO_PKG_VERSION"));
+        gcarve_ui::help::init("gworkshopapps/gburn", env!("CARGO_PKG_VERSION"));
         gcarve_ui::help::set_download_page("https://gburn.app/download/");
         let mut app = App::for_window();
         // GBURN_LANG=de (screenshots) or the saved choice
@@ -1266,7 +1266,7 @@ impl App {
         match std::env::var("GBURN_DIALOG").as_deref() {
             Ok("account") => app.account.open = true,
             Ok(d) if d.starts_with("tab") => app.side_tab = d[3..].parse().unwrap_or(0),
-            Ok("newer") => gcarve_ui::help::pretend_newest("0.2.0", "https://github.com/fillinthe/gburn/releases"), // dev: the Update ready button
+            Ok("newer") => gcarve_ui::help::pretend_newest("0.2.0", "https://github.com/gworkshopapps/gburn/releases"), // dev: the Update ready button
             Ok("library") => {
                 app.lib = gcarve_core::clipart::library();
                 app.show_lib = true;
@@ -20054,7 +20054,45 @@ mod tests {
         assert_eq!(total, 1, "packets for the test file (sent {sent}); status {:?}", app.status);
     }
 
-        #[test]
+        /// GitHub repository move (fillinthe → gworkshopapps): old addresses answer 301, then the usual 302 to the file.
+    /// The updater is gcarve-ui `help`: the release check = ehttp::fetch of api.github.com/repos/<repo>/releases/latest
+    /// (tag_name, an html_url and asset browser_download_urls on https://github.com/), the download = ehttp::fetch of
+    /// the asset, SHA256SUMS.txt = ehttp::fetch_blocking. Each request is made here the same way against the pilot's
+    /// redirecting addresses. Needs the network: `cargo test -p gburn-app moved_repository -- --ignored --nocapture`
+    /// (GBURN_MOVED_ZIP / GBURN_MOVED_API override the addresses).
+    #[test]
+    #[ignore]
+    fn a_moved_repositorys_redirects_are_followed_by_the_updater() {
+        let ua = |url: &str| {
+            let mut r = ehttp::Request::get(url);
+            r.headers.insert("User-Agent", "GBurn");
+            r
+        };
+        // the release check (pilot: its one release is a pre-release, so /releases rather than /releases/latest)
+        let api = std::env::var("GBURN_MOVED_API").unwrap_or("https://api.github.com/repos/fillinthe/unreal-videoshare/releases".into());
+        let r = ehttp::fetch_blocking(&ua(&api)).expect("release check");
+        let j: serde_json::Value = serde_json::from_slice(&r.bytes).expect("JSON");
+        let j = if j.is_array() { j[0].clone() } else { j };
+        let assets: Vec<&str> = j["assets"].as_array().map(|a| a.iter().filter_map(|x| x["browser_download_url"].as_str()).collect()).unwrap_or_default();
+        println!("release check {api}\n  status {} ok {} ended at {}\n  tag {} html_url {}\n  assets {assets:?}", r.status, r.ok, r.url, j["tag_name"], j["html_url"]);
+        assert!(r.ok && j["tag_name"].as_str().is_some_and(|t| t.len() <= 20));
+        assert!(j["html_url"].as_str().is_some_and(|u| u.starts_with("https://github.com/")), "help::check keeps only github.com pages");
+        assert!(!assets.is_empty() && assets.iter().all(|u| u.starts_with("https://github.com/")), "pick_asset keeps only github.com files");
+        // the download: help::update_now's async ehttp::fetch
+        let zip = std::env::var("GBURN_MOVED_ZIP").unwrap_or("https://github.com/fillinthe/unreal-videoshare/releases/download/v0.2.0/VideoShare-0.2.0.zip".into());
+        let (tx, rx) = std::sync::mpsc::channel();
+        ehttp::fetch(ua(&zip), move |r| drop(tx.send(r)));
+        let r = rx.recv_timeout(std::time::Duration::from_secs(120)).expect("download answered").expect("download");
+        let name = zip.rsplit('/').next().unwrap();
+        println!("download (fetch) {zip}\n  status {} ok {} {} bytes, ended at {}, saved as {name}", r.status, r.ok, r.bytes.len(), r.url);
+        assert!(r.ok && r.bytes.len() > 1000 && r.bytes.starts_with(b"PK"));
+        // SHA256SUMS.txt: selfupdate::checked's ehttp::fetch_blocking (same redirect chain; the pilot has no sums file)
+        let r2 = ehttp::fetch_blocking(&ua(&zip)).expect("checksums request");
+        println!("checksums request (fetch_blocking) {zip}\n  status {} ok {} {} bytes, ended at {}", r2.status, r2.ok, r2.bytes.len(), r2.url);
+        assert!(r2.ok && r2.bytes == r.bytes);
+    }
+
+    #[test]
     fn the_window_shows_the_review_card_unless_settings_skip_it() {
         store::freeze();
         let a = App::for_window();

@@ -1235,3 +1235,5 @@ Laser greyed out? Ask us to support it	Laser em cinza? Peça para darmos suporte
 K40 power	Potência do K40
 set by the layer's power (pulses)	pela potência da camada (pulsos)
 Ask Us to Support My Laser…	Pedir suporte para meu laser…
+Show Names Under the Tools	Mostrar os nomes sob as ferramentas
+Hide Names Under the Tools	Ocultar os nomes sob as ferramentas

@@ -1235,3 +1235,5 @@ Laser greyed out? Ask us to support it	레이저가 회색인가요? 지원을 �
 K40 power	K40 출력
 set by the layer's power (pulses)	레이어 출력으로 설정 (펄스)
 Ask Us to Support My Laser…	내 레이저 지원 요청…
+Show Names Under the Tools	도구 아래에 이름 표시
+Hide Names Under the Tools	도구 아래 이름 숨기기

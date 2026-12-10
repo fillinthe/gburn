@@ -1235,3 +1235,5 @@ Laser greyed out? Ask us to support it	¿Tu láser aparece en gris? Pídenos que
 K40 power	Potencia del K40
 set by the layer's power (pulses)	según la potencia de la capa (pulsos)
 Ask Us to Support My Laser…	Pedir soporte para mi láser…
+Show Names Under the Tools	Mostrar los nombres bajo las herramientas
+Hide Names Under the Tools	Ocultar los nombres bajo las herramientas

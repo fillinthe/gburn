@@ -1235,3 +1235,5 @@ Laser greyed out? Ask us to support it	Laser grisé ? Demandez-nous de le prendr
 K40 power	Puissance du K40
 set by the layer's power (pulses)	selon la puissance du calque (impulsions)
 Ask Us to Support My Laser…	Demander la prise en charge de mon laser…
+Show Names Under the Tools	Afficher les noms sous les outils
+Hide Names Under the Tools	Masquer les noms sous les outils

@@ -22,7 +22,7 @@ mod webcam;
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> eframe::Result {
     gcarve_ui::store::set_app("GBurn");
-    gcarve_ui::help::init("fillinthe/gburn", env!("CARGO_PKG_VERSION")); // before anything can report, so errors carry GBurn's version
+    gcarve_ui::help::init("gworkshopapps/gburn", env!("CARGO_PKG_VERSION")); // before anything can report, so errors carry GBurn's version
     gcarve_ui::help::set_self_install(true); // Install update puts the new version in place and restarts
     #[cfg(target_os = "macos")]
     native::catch_launch_files();
@@ -112,7 +112,7 @@ fn software_gl(e: &eframe::Error) -> eframe::Result {
 fn main() {
     use eframe::wasm_bindgen::JsCast;
     gcarve_ui::store::set_app("GBurn");
-    gcarve_ui::help::init("fillinthe/gburn", env!("CARGO_PKG_VERSION")); // before anything can report, so errors carry GBurn's version
+    gcarve_ui::help::init("gworkshopapps/gburn", env!("CARGO_PKG_VERSION")); // before anything can report, so errors carry GBurn's version
     std::panic::set_hook(Box::new(|info| {
         let msg = info.to_string();
         web_sys::console::error_1(&msg.clone().into());

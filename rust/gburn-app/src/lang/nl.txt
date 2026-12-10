@@ -1235,3 +1235,5 @@ Laser greyed out? Ask us to support it	Laser grijs? Vraag ons om ondersteuning
 K40 power	K40-vermogen
 set by the layer's power (pulses)	volgens het vermogen van de laag (pulsen)
 Ask Us to Support My Laser…	Ondersteuning voor mijn laser vragen…
+Show Names Under the Tools	Namen onder de gereedschappen tonen
+Hide Names Under the Tools	Namen onder de gereedschappen verbergen

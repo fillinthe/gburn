@@ -1235,3 +1235,5 @@ Laser greyed out? Ask us to support it	激光器显示为灰色？请我们支�
 K40 power	K40 功率
 set by the layer's power (pulses)	按图层功率设置（脉冲）
 Ask Us to Support My Laser…	请求支持我的激光器…
+Show Names Under the Tools	在工具下方显示名称
+Hide Names Under the Tools	隐藏工具下方的名称
