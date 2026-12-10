@@ -2,11 +2,11 @@
 
 **Free laser design and control for Mac, Windows and Linux.** Draw or import a design, set cut and engrave settings per layer, preview the job, then frame and burn on your laser: GRBL, Marlin and other G-code diode lasers, Ruida CO2 lasers, K40 lasers, the xTool S1, and EZCAD2 fibre and UV galvo lasers.
 
-[![Latest release](https://img.shields.io/github/v/release/fillinthe/gburn?label=download&color=1a73e8)](https://github.com/fillinthe/gburn/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/fillinthe/gburn/total?color=1a73e8)](https://github.com/fillinthe/gburn/releases)
+[![Latest release](https://img.shields.io/github/v/release/gworkshopapps/gburn?label=download&color=1a73e8)](https://github.com/gworkshopapps/gburn/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/gworkshopapps/gburn/total?color=1a73e8)](https://github.com/gworkshopapps/gburn/releases)
 [![Web app](https://img.shields.io/badge/try%20it-gburn.app-f39c12)](https://gburn.app/app/)
 
-[**Download**](https://github.com/fillinthe/gburn/releases/latest) · [Use it online](https://gburn.app/app/) · [Website](https://gburn.app) · [Docs](https://gburn.app/docs/) · [Support](https://gworkshop.app/support/) · [Donate](https://gburn.app/donate/)
+[**Download**](https://github.com/gworkshopapps/gburn/releases/latest) · [Use it online](https://gburn.app/app/) · [Website](https://gburn.app) · [Docs](https://gburn.app/docs/) · [Support](https://gworkshop.app/support/) · [Donate](https://gburn.app/donate/)
 
 ![GBurn](docs/screenshot.png)
 

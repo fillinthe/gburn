@@ -1,6 +1,6 @@
 # Changelog
 
-Every GBurn release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gburn/releases).
+Every GBurn release, newest first. Downloads are on the [releases page](https://github.com/gworkshopapps/gburn/releases).
 
 ## 0.4.25
 
