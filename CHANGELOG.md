@@ -2,6 +2,11 @@
 
 Every GBurn release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gburn/releases).
 
+## 0.4.24
+
+- **Looks like GCarve.** The tool rail shows icons only, packed close, with the name on hover (View › Show Names Under the Tools, or Settings, brings the names back). The top bar follows GCarve's order: search, ♥ Donate, Export. Sign in, help, updates and the side panel are in the menus.
+- **App icon the same size as GCarve's** in the Dock, taskbar, installer and window.
+
 ## 0.4.23
 
 - **GRBL lasers run at full speed.** GBurn sent a job to a USB or network GRBL laser only as often as its window redrew, so engraves with many short moves (pictures, fills) ran slower than in LaserGRBL. The connection now keeps the laser's buffer full by itself.

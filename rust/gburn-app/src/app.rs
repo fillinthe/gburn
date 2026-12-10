@@ -829,6 +829,8 @@ pub struct App {
     scan_text: Option<String>,
     /// dev screenshot: open this top-level menu (GBURN_DIALOG=menu0..6)
     menu_shot: Option<usize>,
+    /// the Mac's own menu bar is in use this frame (the command search then sits in the mode bar, as GCarve)
+    native_bar: bool,
     /// GRBL Settings: typed values not written yet
     grbl_edit: Vec<(i32, String)>,
     poly: (String, String, String, bool),
@@ -1647,6 +1649,7 @@ impl App {
             sub: 0,
             scan_text: None,
             menu_shot: None,
+            native_bar: false,
             grbl_edit: Vec::new(),
             poly: ("6".into(), "20".into(), "0".into(), false),
             poly_dual: String::new(),
@@ -5054,6 +5057,7 @@ impl App {
                 ctx.open_url(egui::OpenUrl::new_tab(format!("https://gburn.app/{l}docs/")))
             }
             "report" => ctx.open_url(egui::OpenUrl::new_tab(self.report_url())),
+            "raillabels" => gcarve_ui::rail::set_labels(!gcarve_ui::rail::labels()),
             "donate" => ctx.open_url(egui::OpenUrl::new_tab("https://gburn.app/donate/")),
             "hidedonate" => {
                 self.prefs.hide_donate = !self.prefs.hide_donate;
@@ -10290,6 +10294,7 @@ impl App {
             m.sep();
             m.item(if self.doc.inches { "Show Millimetres" } else { "Show Inches" }, "", true, "units");
             m.item(if self.side_hidden { "Show the Side Panel" } else { "Hide the Side Panel" }, "", true, "sidepanel");
+            m.item(if gcarve_ui::rail::labels() { "Hide Names Under the Tools" } else { "Show Names Under the Tools" }, "", true, "raillabels");
         });
         m.top("Help", |m| {
             m.item("Keyboard Shortcuts", "", true, "keys");
@@ -10341,6 +10346,13 @@ impl App {
             for p in crate::native::opened() {
                 self.run(ui.ctx(), &format!("openpath:{}", p.display()));
             }
+        }
+        self.native_bar = native;
+        if native {
+            if let Some(c) = cmd {
+                self.run(ui.ctx(), &c);
+            }
+            return; // GCarve's way: no row of its own; the search box sits in the mode bar
         }
         gcarve_ui::menubar::bar(
             ui,
@@ -10400,10 +10412,8 @@ impl App {
                 ui.add_space(10.0);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
-                    if IconButton::new("sidebar").tip(if self.side_hidden { "Show the side panel" } else { "Hide the side panel (more room to draw)" }).show(ui).clicked() {
-                        cmd = Some("sidepanel".into());
-                    }
-                    ui.add_space(4.0);
+                    // GCarve's order, right to left: Export, ♥ Donate, the command search (a Mac, menus in the screen's bar).
+                    // Account, help, updates and the side panel are in the menus, as in GCarve.
                     let empty = self.doc.shapes.is_empty();
                     // the file for the machine in use: .rd for a Ruida (its USB stick), G-code otherwise; a galvo takes
                     // no file, so the button saves the design instead
@@ -10426,31 +10436,23 @@ impl App {
                         cmd = Some(id.into());
                     }
                     ui.add_space(6.0);
-                    if !phone && IconButton::new("help").tip(tr("User Manual")).show(ui).clicked() {
-                        cmd = Some("docs".into());
-                    }
-                    // ponytail: no donate heart here (it drew the eye beside Export, GCarve's review 2026-11-27): Help › Donate
-                    // the account: the web page's strip above has it; the desktop app shows it here
-                    if !phone && !cfg!(target_arch = "wasm32") {
-                        let who = self.cloud.user.as_ref().map(|u| u.email.split('@').next().unwrap_or("").to_string());
-                        let label = who.unwrap_or_else(|| tr("Sign in").into());
-                        if ui
-                            .add(widgets::Button::new(&label))
-                            .on_hover_text(if self.cloud.signed_in() { "Your account: cloud designs, plan, sign out" } else { "Sign in (the same account as GCarve): save designs online" })
-                            .clicked()
-                        {
-                            cmd = Some("account".into());
+                    // paying accounts and founders (plan "pro") never see it; right-click hides it (Settings › General too)
+                    if !phone && !self.prefs.hide_donate && self.cloud.ent.plan != "pro" {
+                        let r = IconButton::new("heart").tint(theme::text_dim()).tip(tr("Support GBurn: donate (opens gburn.app). Right-click to hide this button.")).show(ui);
+                        if r.clicked() {
+                            cmd = Some("donate".into());
                         }
+                        r.context_menu(|ui| {
+                            if ui.button(tr("Hide the Donate button")).clicked() {
+                                cmd = Some("hidedonate".into());
+                                ui.close();
+                            }
+                        });
                     }
-                    // a newer GBurn: GCarve's update check (Help › Check for Updates does the same)
-                    if let Some((v, _)) = gcarve_ui::help::available() {
-                        ui.add_space(4.0);
-                        if ui
-                            .add(widgets::Button::new(format!("Update ready: {v}")).primary(true))
-                            .on_hover_text("A newer GBurn is out: download it and install it over this one (your designs and settings stay)")
-                            .clicked()
-                        {
-                            cmd = Some("update".into());
+                    if self.native_bar {
+                        ui.add_space(6.0);
+                        if gcarve_ui::menubar::search_box(ui) {
+                            cmd = Some("palette".into());
                         }
                     }
                     // Design / Preview, centred on the window when it fits
@@ -10490,15 +10492,12 @@ impl App {
         if phone && !self.side_hidden {
             return; // the panel has the whole width; the rail comes back with the canvas
         }
-        let w = if phone { 40.0 } else { 73.0 };
-        // twelve labelled tools are ~690 px: on a short window the labels go (the hover still names each) so Fit and Test grid aren't hidden below the fold
-        let compact = phone || ui.ctx().content_rect().height() < 800.0;
-        egui::Panel::left("tools").resizable(false).exact_size(w + 6.0).frame(egui::Frame::new().fill(theme::panel()).inner_margin(egui::Margin::symmetric(3, 4))).show(ui, |ui| {
+        // the rail every G app shares (gcarve_ui::rail): icons only unless Settings › Show names under the tools
+        egui::Panel::left("tools").resizable(false).exact_size(gcarve_ui::rail::width(1)).frame(egui::Frame::new().fill(theme::panel()).inner_margin(gcarve_ui::rail::MARGIN)).show(ui, |ui| {
             self.tour_rects[0] = ui.max_rect();
+            ui.spacing_mut().item_spacing = vec2(0.0, 1.0);
             let item = |ui: &mut egui::Ui, cmd: &mut Option<String>, id: &str, icon: &str, name: &str, tip: &str, (tint, accent): (Color32, Color32), active: bool| {
-                let b = IconButton::new(icon).tip(tr(tip)).tint(tint).accent(accent).active(active).width(w);
-                let b = if compact { b } else { b.text(tr(name)).label_below() };
-                if b.show(ui).clicked() {
+                if gcarve_ui::rail::button(icon, tr(name), tr(tip)).tint(tint).accent(accent).active(active).show(ui).clicked() {
                     *cmd = Some(id.to_string());
                 }
             };
@@ -15638,6 +15637,7 @@ impl App {
                         }
                     });
                 });
+                gcarve_ui::rail::labels_checkbox(ui);
                 ui.horizontal(|ui| {
                     ui.label(tr("Units"));
                     if widgets::radio(ui, !self.doc.inches, tr("mm")).clicked() && self.doc.inches || widgets::radio(ui, self.doc.inches, tr("inches")).clicked() && !self.doc.inches {
@@ -15936,6 +15936,7 @@ impl App {
         add("Laser", "Run a G-code File…", "", "rungcode");
         add("Laser", "Save the Head's Spot", "", "spotsave");
         add("View", "Hide / Show the Side Panel", "", "sidepanel");
+        add("View", "Names Under the Tools", "", "raillabels");
         add("View", "Fit the Bed", "", "zoombed");
         add("View", "Mouse Wheel Zooms / Pans", "", "wheelzoom");
         add("Edit", "Settings… (mouse, units, view)", "⌘,", "prefs");
