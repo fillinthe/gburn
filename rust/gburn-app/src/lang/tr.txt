@@ -1224,3 +1224,14 @@ Nothing on this layer yet	Bu katmanda henüz bir şey yok
 Aligning to: the Shape Picked First	Hizalama: ilk seçilen şekle
 Aligning to: the Bed	Hizalama: tablaya
 Reset Layout	Düzeni sıfırla
+Support GBurn: donate (opens gburn.app). Right-click to hide this button.	GBurn'ü destekle: bağış yap (gburn.app açılır). Bu düğmeyi gizlemek için sağ tıkla.
+Hide the Donate button	Bağış düğmesini gizle
+Done measuring	Ölçümü bitir
+Measure the lens	Lensi ölç
+Click 4 or more points along a straight edge near the photo's side, then Next edge. Two or three edges, spread out, work best.	Fotoğrafın kenarına yakın düz bir kenar boyunca 4 veya daha fazla noktaya tıkla, sonra Sonraki kenar. Birbirinden uzak iki üç kenar en iyi sonucu verir.
+Next edge	Sonraki kenar
+Work out the bend	Bükülmeyi hesapla
+Laser greyed out? Ask us to support it	Lazer gri mi? Desteklememizi iste
+K40 power	K40 gücü
+set by the layer's power (pulses)	katmanın gücüne göre (darbeler)
+Ask Us to Support My Laser…	Lazerim için destek iste…

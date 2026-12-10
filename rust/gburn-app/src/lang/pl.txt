@@ -1224,3 +1224,14 @@ Nothing on this layer yet	Na tej warstwie nic jeszcze nie ma
 Aligning to: the Shape Picked First	Wyrównanie do: pierwszego wybranego kształtu
 Aligning to: the Bed	Wyrównanie do: stołu
 Reset Layout	Przywróć układ
+Support GBurn: donate (opens gburn.app). Right-click to hide this button.	Wesprzyj GBurn: przekaż darowiznę (otwiera gburn.app). Kliknij prawym przyciskiem, aby ukryć ten przycisk.
+Hide the Donate button	Ukryj przycisk Wesprzyj
+Done measuring	Zakończ pomiar
+Measure the lens	Zmierz obiektyw
+Click 4 or more points along a straight edge near the photo's side, then Next edge. Two or three edges, spread out, work best.	Kliknij 4 lub więcej punktów wzdłuż prostej krawędzi blisko boku zdjęcia, potem Następna krawędź. Najlepiej działają dwie lub trzy rozłożone krawędzie.
+Next edge	Następna krawędź
+Work out the bend	Oblicz krzywiznę
+Laser greyed out? Ask us to support it	Laser wyszarzony? Poproś nas o obsługę
+K40 power	Moc K40
+set by the layer's power (pulses)	według mocy warstwy (impulsy)
+Ask Us to Support My Laser…	Poproś o obsługę mojego lasera…

@@ -1224,3 +1224,14 @@ Nothing on this layer yet	このレイヤーにはまだ何もありません
 Aligning to: the Shape Picked First	整列の基準: 最初に選んだ図形
 Aligning to: the Bed	整列の基準: ベッド
 Reset Layout	レイアウトをリセット
+Support GBurn: donate (opens gburn.app). Right-click to hide this button.	GBurn を支援：寄付（gburn.app を開く）。右クリックでこのボタンを隠せます。
+Hide the Donate button	寄付ボタンを隠す
+Done measuring	測定を終了
+Measure the lens	レンズを測定
+Click 4 or more points along a straight edge near the photo's side, then Next edge. Two or three edges, spread out, work best.	写真の端近くのまっすぐな縁に沿って 4 点以上クリックし、「次の縁」を押します。離れた 2〜3 本の縁が最適です。
+Next edge	次の縁
+Work out the bend	歪みを計算
+Laser greyed out? Ask us to support it	レーザーがグレー表示？対応をリクエスト
+K40 power	K40 の出力
+set by the layer's power (pulses)	レイヤーの出力で設定（パルス）
+Ask Us to Support My Laser…	自分のレーザーへの対応をリクエスト…

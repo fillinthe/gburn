@@ -211,6 +211,9 @@ pub struct MachineSettings {
     /// G0 X0 Y0 after a GRBL job
     #[serde(default = "yes")]
     pub home_after: bool,
+    /// K40: the layer's power as pulses per inch (k40::K40Options::ppi); off = the knob alone
+    #[serde(default)]
+    pub k40_ppi: bool,
     /// … to this spot (mm; bed coordinates)
     #[serde(default)]
     pub finish: [f64; 2],
@@ -393,6 +396,9 @@ pub struct CamState {
     bed: [[String; 2]; 4],
     /// the lens's barrel bend (raster::lens_bend; − = barrel)
     bend: f64,
+    /// Measure the lens: points clicked along edges that are straight in real life (raster::fit_lens_bend)
+    lines: Vec<Vec<Pt>>,
+    measuring: bool,
 }
 
 impl CamState {
@@ -562,6 +568,7 @@ impl Default for MachineSettings {
             frame_loop: false,
             frame_power: 0.0,
             home_after: true,
+            k40_ppi: false,
             home_on_connect: false,
             pointer_offset: [0.0, 0.0],
             finish: [0.0, 0.0],
@@ -966,6 +973,8 @@ pub struct App {
     show_cf: bool,
     /// the right panel tucked away (View › Hide the Side Panel); the job buttons then float over the canvas
     side_hidden: bool,
+    /// the tool rail's order, dragged (gcarve_ui::rail, store `rail-order`; empty = stock)
+    rail_order: Vec<String>,
     /// how far the side panel's page went past its width (the panel test wants 0)
     side_overflow: f32,
     /// when the last merging snapshot was taken (`snap_merge`)
@@ -1211,7 +1220,7 @@ impl App {
         crate::native::accept_opened_files(&cc.egui_ctx);
         gcarve_ui::help::init("fillinthe/gburn", env!("CARGO_PKG_VERSION"));
         gcarve_ui::help::set_download_page("https://gburn.app/download/");
-        let mut app = App::headless();
+        let mut app = App::for_window();
         // GBURN_LANG=de (screenshots) or the saved choice
         if let Ok(l) = std::env::var("GBURN_LANG") {
             app.lang = l;
@@ -1499,6 +1508,14 @@ impl App {
         app
     }
 
+    /// The app a window shows: `headless` with the review card as Settings has it. `headless` skips the card so
+    /// scripts can press Start; the window used to inherit that, so the card never showed (2026-10-26 to 12-10).
+    fn for_window() -> Self {
+        let mut app = App::headless();
+        app.prefs.skip_review = store::load("prefs").and_then(|s| serde_json::from_str::<Prefs>(&s).ok()).unwrap_or_default().skip_review;
+        app
+    }
+
     /// The app with its saved settings read through `get` (the store, or an imported settings file).
     fn with_settings(get: &dyn Fn(&str) -> Option<String>) -> Self {
         let (opened_tx, opened_rx) = channel();
@@ -1773,6 +1790,7 @@ impl App {
             snap_t: f64::NEG_INFINITY,
             side_overflow: 0.0,
             side_hidden: get("sidehidden").as_deref() == Some("1"),
+            rail_order: gcarve_ui::rail::load_order(),
             warp: ("30".into(), "100".into()),
             cf_pts: [None; 3],
             goto: (String::new(), String::new()),
@@ -2636,7 +2654,7 @@ impl App {
                 self.ensure_plan();
                 let text = {
                     let pl = self.plan.as_ref().unwrap();
-                    let o = gburn_core::k40::K40Options { bed: self.machine.bed, home_after: self.machine.home_after };
+                    let o = gburn_core::k40::K40Options { bed: self.machine.bed, home_after: self.machine.home_after, ppi: self.machine.k40_ppi };
                     gburn_core::k40::egv_file(&gburn_core::k40::job_egv(&pl.3, &pl.1, &o, (0, 0)).0)
                 };
                 self.write_out(&format!("{}.egv", self.name), text.as_bytes(), "K40 job");
@@ -3174,6 +3192,20 @@ impl App {
             }
             "camera" => self.show_cam = true,
             "camplace" => self.camera_place(),
+            "camfitlens" => {
+                let fit = self.cam.photo.as_ref().and_then(|(w, h, _)| gburn_core::raster::fit_lens_bend(&self.cam.lines, *w, *h));
+                match fit {
+                    Some(k) => {
+                        self.cam.bend = (k * 1000.0).round() / 1000.0;
+                        self.cam.measuring = false;
+                        self.status = format!("Lens bend {:.3}: the edges you clicked come out straight", self.cam.bend);
+                        if self.cam.marks.iter().all(|m| m.is_some()) {
+                            self.camera_place();
+                        }
+                    }
+                    None => self.status = "Click at least 3 points along a straight edge first".into(),
+                }
+            }
             "camclear" => {
                 self.cam.marks = [None; 4];
                 store::save("camalign", "");
@@ -3343,6 +3375,7 @@ impl App {
             // the interface back as it came: tab order, the side panel and laser panel shown, lists folded
             "resetlayout" => {
                 (self.tab_order, self.side_hidden, self.dock_open) = ([0, 1, 2], false, true);
+                gcarve_ui::rail::reset_order(&mut self.rail_order);
                 self.layer_open.clear();
                 self.group_open.clear();
                 for (k, v) in [("taborder", "0,1,2"), ("sidehidden", "0"), ("dockopen", "1")] {
@@ -4624,6 +4657,9 @@ impl App {
                 }
             }
             "disconnect" => self.laser.disconnect(),
+            "closedialogs" => drop(self.close_dialogs()), // what Esc does with nothing in progress
+            // the device by name (automation and the end-to-end test: "device:Simulated laser"); not while connected
+            c if c.starts_with("device:") && !self.laser.connected() => self.device = c["device:".len()..].to_string(),
             "home" => self.laser.home(),
             "unlock" => self.laser.unlock(),
             "frame" if !self.laser.is_galvo() && self.frame_blocked(t) => {}
@@ -4893,6 +4929,13 @@ impl App {
                 self.show_check = Some(vec![false; self.machine.checklist.lines().filter(|l| !l.trim().is_empty()).count()]);
             }
             // the review card: what is about to burn, then Start burning (Settings can skip it)
+            // the review card's Start burning: the bounds and checklist guards already passed for this Start
+            "reviewgo" if self.show_review => {
+                self.show_review = false;
+                (self.review_ok, self.check_ok, self.oob_until) = (true, true, self.t_now + 5.0);
+                self.run(ctx, "start");
+            }
+            "reviewgo" => {}
             "start" if self.laser.connected() && !self.doc.shapes.is_empty() && !std::mem::take(&mut self.review_ok) && !self.prefs.skip_review => {
                 self.refresh_variable_text();
                 self.ensure_plan();
@@ -4918,7 +4961,7 @@ impl App {
                             if let Some(k) = self.laser.k40.as_mut() {
                                 // ponytail: the K40 runs in bed positions from its home corner (Start from is the bed)
                                 let pl = self.plan.as_ref().unwrap();
-                                let o = gburn_core::k40::K40Options { bed: k.bed, home_after: self.machine.home_after };
+                                let o = gburn_core::k40::K40Options { bed: k.bed, home_after: self.machine.home_after, ppi: self.machine.k40_ppi };
                                 let (egv, end) = gburn_core::k40::job_egv(&pl.3, &pl.1, &o, k.at);
                                 k.start(&egv, end, t);
                                 if self.machine.start_from != 0 {
@@ -5057,6 +5100,7 @@ impl App {
                 ctx.open_url(egui::OpenUrl::new_tab(format!("https://gburn.app/{l}docs/")))
             }
             "report" => ctx.open_url(egui::OpenUrl::new_tab(self.report_url())),
+            "laserrequest" => ctx.open_url(egui::OpenUrl::new_tab(Self::laser_request_url())),
             "raillabels" => gcarve_ui::rail::set_labels(!gcarve_ui::rail::labels()),
             "donate" => ctx.open_url(egui::OpenUrl::new_tab("https://gburn.app/donate/")),
             "hidedonate" => {
@@ -7005,9 +7049,7 @@ impl App {
             self.resume_from = None; // cancelled: a later plain Start runs the whole job
         }
         if choice == Some(1) {
-            // the bounds and checklist guards already passed for this Start
-            (self.review_ok, self.check_ok, self.oob_until) = (true, true, self.t_now + 5.0);
-            self.run(ctx, "start");
+            self.run(ctx, "reviewgo");
         }
     }
 
@@ -8016,7 +8058,7 @@ impl App {
     /// to the sender and on 19841. START only with Settings › …and may start a job.
     #[cfg(not(target_arch = "wasm32"))]
     fn automation_poll(&mut self, ctx: &egui::Context) {
-        if !self.prefs.automation {
+        if !self.prefs.automation && !automation_test() {
             self.automation = None;
             return;
         }
@@ -8054,7 +8096,9 @@ impl App {
     #[cfg(not(target_arch = "wasm32"))]
     fn automation_reply(&mut self, ctx: &egui::Context, cmd: &str, arg: &str) -> String {
         let idle = self.laser.connected() && !self.job_running();
-        let fires = |id: &str| matches!(id, "start" | "starthere" | "runfile" | "fire" | "frame" | "findlight") || id.starts_with("cfilerun:") || id.starts_with("macro:");
+        let fires = |id: &str| matches!(id, "start" | "starthere" | "reviewgo" | "runfile" | "fire" | "frame" | "findlight") || id.starts_with("cfilerun:") || id.starts_with("macro:");
+        // the end-to-end test run (GBURN_AUTOMATION=test) may run jobs, but only on a simulated machine
+        let may_fire = self.prefs.automation_start || (automation_test() && self.device.starts_with("Simulated"));
         match cmd {
             "STATE" => {
                 let (state, _) = self.laser.state_text();
@@ -8064,12 +8108,12 @@ impl App {
                     "unsaved": self.gen != self.saved_gen, "shapes": self.doc.shapes.len(), "selected": self.sel.len(), "layers": layers,
                     "bed_mm": self.doc.bed, "inches": self.doc.inches, "laser": self.machine_title(), "device": self.device,
                     "connected": self.laser.connected(), "state": state, "running": self.job_running(),
-                    "estimate_s": self.plan.as_ref().map(|p| p.1.seconds), "status": self.status,
+                    "estimate_s": self.plan.as_ref().map(|p| p.1.seconds), "status": self.status, "review": self.show_review,
                 })
                 .to_string();
             }
             "COMMANDS" => return self.commands().iter().map(|c| format!("{}\t{}", c.id, c.text)).collect::<Vec<_>>().join("\n"),
-            "CMD" if arg.is_empty() || (fires(arg) && !self.prefs.automation_start) => return "!".into(),
+            "CMD" if arg.is_empty() || (fires(arg) && !may_fire) => return "!".into(),
             "CMD" => {
                 self.run(ctx, arg); // the same path as a menu click: Start keeps its bounds check, checklist and review card
                 return "OK".into();
@@ -8919,6 +8963,8 @@ impl App {
             &mut self.show_lib,
             &mut self.show_machine,
             &mut self.show_matlib,
+            &mut self.show_mdb,
+            &mut self.show_review,
             &mut self.show_mtest,
             &mut self.show_notes,
             &mut self.show_vars,
@@ -10309,6 +10355,7 @@ impl App {
             m.item("Take the Tour", "", true, "tour");
             m.item("User Manual", "", true, "docs");
             m.item("Report a Problem…", "", true, "report");
+            m.item("Ask Us to Support My Laser…", "", true, "laserrequest");
             m.item("GBurn Website", "", true, "site");
             // paying accounts and founders (the server gives both the pro plan) never see Donate
             if self.cloud.ent.plan != "pro" {
@@ -10392,7 +10439,7 @@ impl App {
                 ui.set_height(28.0);
                 let phone = ui.ctx().content_rect().width() < 600.0;
                 if !phone {
-                    ui.label(RichText::new(tr("GBurn")).family(widgets::bold_family()).size(14.0).color(theme::text()));
+                    ui.label(RichText::new(tr("GBurn")).family(widgets::bold_family()).size(14.0).color(theme::text_strong()));
                     ui.add_space(4.0);
                     let dirty = self.gen != self.saved_gen;
                     ui.add(egui::Label::new(RichText::new(format!("{}{}", self.name, if dirty { " •" } else { "" })).color(theme::text().gamma_multiply(0.6))).truncate());
@@ -10413,7 +10460,7 @@ impl App {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
                     // GCarve's order, right to left: Export, ♥ Donate, the command search (a Mac, menus in the screen's bar).
-                    // Account, help, updates and the side panel are in the menus, as in GCarve.
+                    // then the account and update buttons (gcarve-ui); help and the side panel are in the menus, as in GCarve.
                     let empty = self.doc.shapes.is_empty();
                     // the file for the machine in use: .rd for a Ruida (its USB stick), G-code otherwise; a galvo takes
                     // no file, so the button saves the design instead
@@ -10436,6 +10483,10 @@ impl App {
                         cmd = Some(id.into());
                     }
                     ui.add_space(6.0);
+                    // the shared account button (gcarve-ui, GWorkshop app standard §2)
+                    if !phone && gcarve_ui::account::bar_button(ui, &self.cloud).clicked() {
+                        cmd = Some("account".into());
+                    }
                     // paying accounts and founders (plan "pro") never see it; right-click hides it (Settings › General too)
                     if !phone && !self.prefs.hide_donate && self.cloud.ent.plan != "pro" {
                         let r = IconButton::new("heart").tint(theme::text_dim()).tip(tr("Support GBurn: donate (opens gburn.app). Right-click to hide this button.")).show(ui);
@@ -10448,6 +10499,9 @@ impl App {
                                 ui.close();
                             }
                         });
+                    }
+                    if gcarve_ui::help::bar_button(ui) {
+                        cmd = Some("update".into());
                     }
                     if self.native_bar {
                         ui.add_space(6.0);
@@ -10497,21 +10551,34 @@ impl App {
             self.tour_rects[0] = ui.max_rect();
             ui.spacing_mut().item_spacing = vec2(0.0, 1.0);
             let item = |ui: &mut egui::Ui, cmd: &mut Option<String>, id: &str, icon: &str, name: &str, tip: &str, (tint, accent): (Color32, Color32), active: bool| {
-                if gcarve_ui::rail::button(icon, tr(name), tr(tip)).tint(tint).accent(accent).active(active).show(ui).clicked() {
+                let r = gcarve_ui::rail::button(icon, tr(name), tr(tip)).tint(tint).accent(accent).active(active).show(ui);
+                if r.clicked() {
                     *cmd = Some(id.to_string());
                 }
+                r
             };
             egui::ScrollArea::vertical().scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
-                for d in TOOLS {
-                    let tint = theme::tool_color(match d.tool {
-                        Tool::Select => theme::ToolKind::Select,
-                        Tool::Pan => theme::ToolKind::View,
-                        _ => theme::ToolKind::Draw,
-                    });
-                    item(ui, &mut cmd, &format!("tool:{}", d.name), d.icon, d.name, &format!("{} ({})", tr(d.name), theme::keys(d.key)), tint, self.tool == d.tool);
+                // the tools in stock order (id, icon, name, tip, colours, on); drawn in the order you dragged them into
+                let mut tools: Vec<RailTool> = TOOLS
+                    .iter()
+                    .map(|d| {
+                        let tint = theme::tool_color(match d.tool {
+                            Tool::Select => theme::ToolKind::Select,
+                            Tool::Pan => theme::ToolKind::View,
+                            _ => theme::ToolKind::Draw,
+                        });
+                        (format!("tool:{}", d.name), d.icon, d.name, format!("{} ({})", tr(d.name), theme::keys(d.key)), tint, self.tool == d.tool)
+                    })
+                    .collect();
+                tools.push(("text".into(), "text", "Text", "Text (T)".into(), theme::tool_color(theme::ToolKind::Text), false));
+                tools.push(("import".into(), "open", "Import", "Import SVG, DXF, LightBurn files or pictures (⌘I)".into(), (theme::tool_file(), theme::tool_file()), false));
+                let ids: Vec<&str> = tools.iter().map(|t| t.0.as_str()).collect();
+                let mut shown: Vec<(&str, egui::Response)> = Vec::new();
+                for k in gcarve_ui::rail::order(&self.rail_order, &ids) {
+                    let (id, icon, name, tip, colours, on) = &tools[k];
+                    shown.push((id.as_str(), item(ui, &mut cmd, id, icon, name, tip, *colours, *on)));
                 }
-                item(ui, &mut cmd, "text", "text", "Text", "Text (T)", theme::tool_color(theme::ToolKind::Text), false);
-                item(ui, &mut cmd, "import", "open", "Import", "Import SVG, DXF, LightBurn files or pictures (⌘I)", (theme::tool_file(), theme::tool_file()), false);
+                gcarve_ui::rail::reorder(ui, &shown, &mut self.rail_order);
                 ui.add_space(6.0);
                 theme::hline(ui);
                 ui.add_space(6.0);
@@ -13037,6 +13104,15 @@ impl App {
         format!("https://gworkshop.app/support/?app=GBurn&kind=bug&subject={}&body={}#contact", url_encode(&subject), url_encode(&body))
     }
 
+    /// Help › Ask Us to Support My Laser: the support form with what's needed to add a controller GBurn can't drive yet
+    fn laser_request_url() -> String {
+        let body = "My laser:\nBrand and model:\nController board (name on the board or in its software, e.g. Trocen AWC, EZCAD3, BSL):\n\
+                    Software it comes with:\nComputer it runs on (Windows / Mac):\n\n\
+                    I can help test: yes / no\n\
+                    I can record what that software sends to the laser (a USB or network capture; GWorkshop sends the steps): yes / no\n";
+        format!("https://gworkshop.app/support/?app=GBurn&kind=suggestion&subject={}&body={}#contact", url_encode("Please support my laser"), url_encode(body))
+    }
+
     fn status_bar(&mut self, ui: &mut egui::Ui) {
         egui::Panel::bottom("status").frame(egui::Frame::new().fill(theme::bg()).inner_margin(egui::Margin { left: 10, right: 10, top: 4, bottom: 4 })).show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -14038,15 +14114,28 @@ impl App {
                     let k = (ui.available_width() / *w as f32).min(320.0 / *h as f32);
                     let (rect, resp) = ui.allocate_exact_size(vec2(*w as f32 * k, *h as f32 * k), Sense::click());
                     ui.painter().image(tex.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-                    if let Some(p) = resp.interact_pointer_pos().filter(|_| resp.clicked()) {
+                    if let Some(p) = resp.interact_pointer_pos().filter(|_| resp.clicked() && self.cam.measuring) {
+                        let q = pt(((p.x - rect.min.x) / k) as f64, ((p.y - rect.min.y) / k) as f64);
+                        match self.cam.lines.last_mut() {
+                            Some(l) => l.push(q),
+                            None => self.cam.lines.push(vec![q]),
+                        }
+                    } else if let Some(p) = resp.interact_pointer_pos().filter(|_| resp.clicked()) {
                         let next = self.cam.marks.iter().position(|m| m.is_none()).unwrap_or(0);
                         if next == 0 {
                             self.cam.marks = [None; 4];
                         }
                         self.cam.marks[next] = Some(pt(((p.x - rect.min.x) / k) as f64, ((p.y - rect.min.y) / k) as f64));
                     }
+                    for l in &self.cam.lines {
+                        let pts: Vec<egui::Pos2> = l.iter().map(|m| rect.min + vec2(m.x as f32 * k, m.y as f32 * k)).collect();
+                        ui.painter().add(egui::Shape::line(pts.clone(), Stroke::new(1.5, theme::accent())));
+                        for q in pts {
+                            ui.painter().circle_filled(q, 3.5, theme::accent());
+                        }
+                    }
                     for (i, m) in self.cam.marks.iter().enumerate() {
-                        if let Some(m) = m {
+                        if let Some(m) = m.filter(|_| !self.cam.measuring) {
                             let q = rect.min + vec2(m.x as f32 * k, m.y as f32 * k);
                             ui.painter().circle(q, 7.0, theme::orange().gamma_multiply(0.85), Stroke::new(1.5, Color32::WHITE));
                             ui.painter().text(q, egui::Align2::CENTER_CENTER, format!("{}", i + 1), theme::font(10.0), Color32::BLACK);
@@ -14073,9 +14162,33 @@ impl App {
                 });
                 ui.horizontal(|ui| {
                     ui.label(tr("Lens bend"));
-                    ui.add(egui::Slider::new(&mut self.cam.bend, -0.5..=0.2).step_by(0.01))
+                    ui.add(egui::Slider::new(&mut self.cam.bend, -0.6..=0.3).step_by(0.01))
                         .on_hover_text("A wide-angle camera bends straight lines: move this until the bed's edges come out straight (− for barrel), then Place again");
+                    if ui.add_enabled(self.cam.photo.is_some(), egui::Button::new(if self.cam.measuring { tr("Done measuring") } else { tr("Measure the lens") }))
+                        .on_hover_text("Click along edges that are straight on the bed (rails, a ruler, the honeycomb's edge) and GBurn works out the bend")
+                        .clicked()
+                    {
+                        self.cam.measuring = !self.cam.measuring;
+                    }
                 });
+                if self.cam.measuring {
+                    ui.label(
+                        RichText::new(tr("Click 4 or more points along a straight edge near the photo's side, then Next edge. Two or three edges, spread out, work best."))
+                            .color(theme::text_dim())
+                            .size(11.0),
+                    );
+                    ui.horizontal(|ui| {
+                        if ui.button(tr("Next edge")).clicked() && self.cam.lines.last().is_some_and(|l| !l.is_empty()) {
+                            self.cam.lines.push(vec![]);
+                        }
+                        if ui.add_enabled(self.cam.lines.iter().any(|l| l.len() >= 3), egui::Button::new(tr("Work out the bend"))).clicked() {
+                            go = Some("camfitlens");
+                        }
+                        if ui.button(tr("Clear")).clicked() {
+                            self.cam.lines.clear();
+                        }
+                    });
+                }
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     if ui.add_enabled(self.cam.photo.is_some() && self.cam.marks.iter().all(|m| m.is_some()), egui::Button::new(tr("Place on the bed"))).clicked() {
@@ -14808,6 +14921,10 @@ impl App {
                         .color(theme::text_dim())
                         .size(11.0),
                 );
+                // greyed models have a controller GBurn can't drive yet: owners who can help test are how one gets added
+                if ui.link(tr("Laser greyed out? Ask us to support it")).clicked() {
+                    ctx.open_url(egui::OpenUrl::new_tab(Self::laser_request_url()));
+                }
             });
             if let Some(i) = pick {
                 self.run(ctx, &format!("machinedb:{i}"));
@@ -15259,6 +15376,12 @@ impl App {
                             ui.label(tr("Transfer"));
                             widgets::switch(ui, &mut m.sync_stream, tr("one line at a time (synchronous)"))
                                 .on_hover_text("Slower; for controllers that lose characters when their buffer is kept full (some ESP32 boards)");
+                            ui.end_row();
+                        }
+                        if self.machine_tab == 3 && (self.machine_all || matches!(self.device.as_str(), K40 | K40_SIM)) {
+                            ui.label(tr("K40 power"));
+                            widgets::switch(ui, &mut m.k40_ppi, tr("set by the layer's power (pulses)"))
+                                .on_hover_text("The K40's board has no power control: with this on, the layer's power % pulses the beam (100 % = on all the time, 50 % = every other thousandth of an inch, as MeerK40t's PPI). The knob still sets the top. Off = the knob alone");
                             ui.end_row();
                         }
                         if self.machine_tab == 3 && ruida_rows {
@@ -15884,6 +16007,7 @@ impl App {
         add("Arrange", "Edit Cut Order", "", "cutorder");
         add("Help", "User Manual", "", "docs");
         add("Help", "Report a Problem… (the support form, filled in)", "", "report");
+        add("Help", "Ask Us to Support My Laser… (Trocen, EZCAD3, BSL…)", "", "laserrequest");
         add("Laser", "Save the Laser Log… (what the laser said, for a report)", "", "savelog");
         add("Laser", "Choose Your Machine… (the list of lasers: work area, controller, lens)", "", "machinedb");
         add("Laser", "Find the Red Pointer Pin (galvo: tries each output; Stop when the dot shows)", "", "findlight");
@@ -16455,7 +16579,14 @@ impl App {
         if overlays.len() != 1 || !overlays[0].locked || self.doc.layers[overlays[0].layer].output || self.doc.shapes[0].name != "Camera overlay" {
             return Err(format!("camera overlay: {} {}", overlays.len(), self.status));
         }
-        let ov: Vec<i32> = overlays.iter().map(|s| s.id).collect();
+        // Measure the lens: two edges bent by −0.2 → the bend comes back and the overlay is placed again (still one)
+        let edge = |a: Pt, b: Pt| (0..=6).map(|i| gburn_core::raster::lens_bend(pt(a.x + (b.x - a.x) * i as f64 / 6.0, a.y + (b.y - a.y) * i as f64 / 6.0), 200, 150, -0.2)).collect::<Vec<_>>();
+        self.cam.lines = vec![edge(pt(8.0, 8.0), pt(192.0, 12.0)), edge(pt(10.0, 14.0), pt(14.0, 142.0))];
+        self.run(&ctx, "camfitlens");
+        if (self.cam.bend + 0.2).abs() > 0.005 || self.doc.shapes.iter().filter(|s| s.name == "Camera overlay").count() != 1 {
+            return Err(format!("lens fit: {} {}", self.cam.bend, self.status));
+        }
+        let ov: Vec<i32> = self.doc.shapes.iter().filter(|s| s.name == "Camera overlay").map(|s| s.id).collect();
         self.doc.remove(&ov);
         (self.cam, self.show_cam) = (CamState::default(), false);
         // cut settings copied from layer 2 onto layer 0: its speed and kerf, layer 0's name and colour
@@ -18721,6 +18852,15 @@ fn is_error_text(s: &str) -> bool {
 
 /// A status line with anything file-like or path-like taken out, so it can go to the error log
 /// Percent-encode for a URL query value
+/// GBURN_AUTOMATION=test: the automation port is on for this run (not saved), for the end-to-end test script
+/// a tool-rail entry: command id, icon, name, hover text, colours, on
+type RailTool<'a> = (String, &'a str, &'a str, String, (Color32, Color32), bool);
+
+#[cfg(not(target_arch = "wasm32"))]
+fn automation_test() -> bool {
+    std::env::var("GBURN_AUTOMATION").is_ok_and(|v| v == "test")
+}
+
 fn url_encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len() * 3);
     for b in s.bytes() {
@@ -19641,7 +19781,9 @@ mod tests {
         assert_eq!(tab_order_from("2,0,1"), Some([2, 0, 1]));
         assert_eq!(tab_order_from("2,2,1"), None);
         (a.tab_order, a.side_hidden) = ([2, 0, 1], true);
+        a.rail_order = vec!["text".into(), "tool:Select".into()];
         a.run(&ctx, "resetlayout");
+        assert!(a.rail_order.is_empty(), "Reset Layout puts the tool rail back in its stock order");
         assert!(a.tab_order == [0, 1, 2] && !a.side_hidden);
         // a real drag: the Laser tab pulled to the far left ends up first, and a plain click still picks a tab
         frame(&mut a, vec![]);
@@ -19910,6 +20052,14 @@ mod tests {
         app.run(&ctx, "start");
         let (sent, total) = app.laser.progress();
         assert_eq!(total, 1, "packets for the test file (sent {sent}); status {:?}", app.status);
+    }
+
+        #[test]
+    fn the_window_shows_the_review_card_unless_settings_skip_it() {
+        store::freeze();
+        let a = App::for_window();
+        assert!(!a.prefs.skip_review, "a window must hold Start for the review card by default");
+        assert!(App::headless().prefs.skip_review);
     }
 
     #[test]

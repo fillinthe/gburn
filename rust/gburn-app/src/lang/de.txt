@@ -1224,3 +1224,14 @@ Nothing on this layer yet	Noch nichts auf dieser Ebene
 Aligning to: the Shape Picked First	Ausrichten an: der zuerst gewählten Form
 Aligning to: the Bed	Ausrichten an: dem Bett
 Reset Layout	Layout zurücksetzen
+Support GBurn: donate (opens gburn.app). Right-click to hide this button.	GBurn unterstützen: spenden (öffnet gburn.app). Rechtsklick blendet diese Schaltfläche aus.
+Hide the Donate button	Spenden-Schaltfläche ausblenden
+Done measuring	Messen beenden
+Measure the lens	Objektiv vermessen
+Click 4 or more points along a straight edge near the photo's side, then Next edge. Two or three edges, spread out, work best.	Klicke 4 oder mehr Punkte entlang einer geraden Kante nahe dem Fotorand, dann Nächste Kante. Zwei oder drei verteilte Kanten wirken am besten.
+Next edge	Nächste Kante
+Work out the bend	Krümmung berechnen
+Laser greyed out? Ask us to support it	Laser ausgegraut? Bitte uns, ihn zu unterstützen
+K40 power	K40-Leistung
+set by the layer's power (pulses)	nach der Leistung der Ebene (Pulse)
+Ask Us to Support My Laser…	Unterstützung für meinen Laser anfragen…

@@ -2,6 +2,16 @@
 
 Every GBurn release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gburn/releases).
 
+## 0.4.25
+
+- **Review card before Start works again in the desktop app.** It is meant to show what's about to burn (machine, time, each layer's settings and any warnings) before Start, but the desktop app had been skipping it. Turn it off in Settings if you don't want it.
+- **Camera lens measuring.** Camera Overlay › Measure the lens: click along a few edges that are straight on the bed and GBurn works out the lens bend for you.
+- **K40 power from the layer.** Machine Settings › K40 power: the layer's power % pulses the beam (as MeerK40t's PPI) instead of the knob alone.
+- **Ask us to support your laser.** Help › Ask Us to Support My Laser… (also from the greyed machines in Choose your machine) fills in the support form with what we need to add a new controller.
+- **Drag the tools into your own order** on the left rail; View › Reset Layout puts them back.
+- **Account and update buttons in the top bar** like GCarve's, a clearer update box, and the shared GWorkshop install window on the Mac.
+- Esc now closes Choose your machine and the review card too.
+
 ## 0.4.24
 
 - **Looks like GCarve.** The tool rail shows icons only, packed close, with the name on hover (View › Show Names Under the Tools, or Settings, brings the names back). The top bar follows GCarve's order: search, ♥ Donate, Export. Sign in, help, updates and the side panel are in the menus.

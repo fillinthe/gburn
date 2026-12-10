@@ -409,12 +409,64 @@ pub fn lens_bend(p: Pt, w: usize, h: usize, k: f64) -> Pt {
 
 /// The inverse of `lens_bend`: a point clicked on the real photo → the straight-lens photo.
 pub fn lens_unbend(p: Pt, w: usize, h: usize, k: f64) -> Pt {
-    let mut q = p;
-    for _ in 0..30 {
-        let b = lens_bend(q, w, h, k);
-        q = pt(q.x + p.x - b.x, q.y + p.y - b.y);
+    // radial: the bent radius s = r (1 + k r² / r0²); Newton on r
+    let (cx, cy, r0) = (w as f64 / 2.0, h as f64 / 2.0, (w as f64).hypot(h as f64) / 2.0);
+    let (dx, dy) = (p.x - cx, p.y - cy);
+    let s = dx.hypot(dy);
+    if s < 1e-9 || k == 0.0 {
+        return p;
     }
-    q
+    let mut r = s;
+    for _ in 0..30 {
+        let f = r + k * r * r * r / (r0 * r0) - s;
+        let d = 1.0 + 3.0 * k * r * r / (r0 * r0);
+        if d.abs() < 1e-9 {
+            break;
+        }
+        r -= f / d;
+    }
+    pt(cx + dx * r / s, cy + dy * r / s)
+}
+
+/// The lens bend (`lens_bend`'s k) that makes clicked points straight again: `lines` = points clicked along edges
+/// that are straight in real life (3 or more each, best near the photo's edges). None with no usable line.
+pub fn fit_lens_bend(lines: &[Vec<Pt>], w: usize, h: usize) -> Option<f64> {
+    let lines: Vec<&Vec<Pt>> = lines.iter().filter(|l| l.len() >= 3).collect();
+    if lines.is_empty() {
+        return None;
+    }
+    // how far from straight: per line, the smaller spread of the unbent points about their own best line
+    let cost = |k: f64| -> f64 {
+        lines.iter().map(|l| {
+            let q: Vec<Pt> = l.iter().map(|&p| lens_unbend(p, w, h, k)).collect();
+            let n = q.len() as f64;
+            let (mx, my) = (q.iter().map(|p| p.x).sum::<f64>() / n, q.iter().map(|p| p.y).sum::<f64>() / n);
+            let (mut a, mut b, mut c) = (0.0, 0.0, 0.0);
+            for p in &q {
+                let (dx, dy) = (p.x - mx, p.y - my);
+                a += dx * dx;
+                b += dx * dy;
+                c += dy * dy;
+            }
+            (a + c) / 2.0 - (((a - c) / 2.0).powi(2) + b * b).sqrt()
+        }).sum()
+    };
+    // ponytail: a scan then golden-section on one term; fine for k in −0.6..0.3
+    let mut best = (f64::MAX, 0.0);
+    for i in 0..=90 {
+        let k = -0.6 + i as f64 * 0.01;
+        let c = cost(k);
+        if c < best.0 {
+            best = (c, k);
+        }
+    }
+    let (mut lo, mut hi) = (best.1 - 0.01, best.1 + 0.01);
+    let g = (5f64.sqrt() - 1.0) / 2.0;
+    for _ in 0..40 {
+        let (m1, m2) = (hi - g * (hi - lo), lo + g * (hi - lo));
+        if cost(m1) < cost(m2) { hi = m2 } else { lo = m1 }
+    }
+    Some((lo + hi) / 2.0)
 }
 
 /// A camera photo (`w` × `h` grey pixels, row 0 at the top) straightened onto the bed: `bed_to_px` maps bed mm to
@@ -1217,5 +1269,15 @@ mod tests {
         assert_eq!((r.w, r.h), (2, 1));
         assert_eq!(r.pixels().unwrap(), vec![0, 255]);
         assert!(Raster::decode(b"not a picture", 100).is_err());
+    }
+
+    #[test]
+    fn a_bent_photo_of_straight_edges_gives_back_its_bend() {
+        let (w, h, k) = (640usize, 480usize, -0.22);
+        let line = |a: Pt, b: Pt| (0..=8).map(|i| { let t = i as f64 / 8.0; lens_bend(pt(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t), w, h, k) }).collect::<Vec<_>>();
+        let lines = vec![line(pt(40.0, 30.0), pt(600.0, 40.0)), line(pt(30.0, 60.0), pt(50.0, 450.0)), line(pt(60.0, 440.0), pt(610.0, 430.0))];
+        let got = fit_lens_bend(&lines, w, h).unwrap();
+        assert!((got - k).abs() < 0.005, "{got}");
+        assert!(fit_lens_bend(&[vec![pt(0.0, 0.0), pt(1.0, 1.0)]], w, h).is_none());
     }
 }

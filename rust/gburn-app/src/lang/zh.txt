@@ -1224,3 +1224,14 @@ Nothing on this layer yet	此图层上还没有内容
 Aligning to: the Shape Picked First	对齐到：最先选中的图形
 Aligning to: the Bed	对齐到：工作台
 Reset Layout	重置布局
+Support GBurn: donate (opens gburn.app). Right-click to hide this button.	支持 GBurn：捐赠（打开 gburn.app）。右键可隐藏此按钮。
+Hide the Donate button	隐藏捐赠按钮
+Done measuring	完成测量
+Measure the lens	测量镜头
+Click 4 or more points along a straight edge near the photo's side, then Next edge. Two or three edges, spread out, work best.	沿照片边缘附近的一条直边点击 4 个或更多点，然后点“下一条边”。两三条分散的边效果最好。
+Next edge	下一条边
+Work out the bend	计算畸变
+Laser greyed out? Ask us to support it	激光器显示为灰色？请我们支持它
+K40 power	K40 功率
+set by the layer's power (pulses)	按图层功率设置（脉冲）
+Ask Us to Support My Laser…	请求支持我的激光器…

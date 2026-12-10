@@ -40,9 +40,9 @@ fi
 
 DMG="$OUT/GBurn-$VERSION-macOS.dmg"
 rm -f "$DMG"
-# dmgbuild (pipx install dmgbuild) lays out the window (background, icon spots) without Finder
-command -v dmgbuild >/dev/null || PATH="$HOME/.local/bin:$PATH"
-dmgbuild -s "$PKG/macos/dmg-settings.py" -D app="$APP" -D bg="$PKG/macos/dmg-background.tiff" GBurn "$DMG" >/dev/null
+# the GWorkshop install window (gworkshop/apps-standard/dmg: one dmgbuild settings file and background for every app)
+STD="$(cd "$RUST/../../gworkshop/apps-standard/dmg" && pwd)"
+sh "$STD/make-dmg.sh" "$APP" "$STD/backgrounds/gburn.tiff" "$DMG" >/dev/null
 lipo -info "$APP/Contents/MacOS/gburn"
 codesign -dv "$APP" 2>&1 | grep -E "Authority|Signature" | head -2
 ls -l "$DMG"

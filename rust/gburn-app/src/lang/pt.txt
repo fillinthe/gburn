@@ -1224,3 +1224,14 @@ Nothing on this layer yet	Ainda não há nada nesta camada
 Aligning to: the Shape Picked First	Alinhando com: a primeira forma escolhida
 Aligning to: the Bed	Alinhando com: a mesa
 Reset Layout	Redefinir o layout
+Support GBurn: donate (opens gburn.app). Right-click to hide this button.	Apoie o GBurn: doe (abre gburn.app). Clique com o botão direito para ocultar este botão.
+Hide the Donate button	Ocultar o botão Doar
+Done measuring	Medição concluída
+Measure the lens	Medir a lente
+Click 4 or more points along a straight edge near the photo's side, then Next edge. Two or three edges, spread out, work best.	Clique em 4 ou mais pontos ao longo de uma borda reta perto da lateral da foto e depois em Próxima borda. Duas ou três bordas espalhadas funcionam melhor.
+Next edge	Próxima borda
+Work out the bend	Calcular a curvatura
+Laser greyed out? Ask us to support it	Laser em cinza? Peça para darmos suporte
+K40 power	Potência do K40
+set by the layer's power (pulses)	pela potência da camada (pulsos)
+Ask Us to Support My Laser…	Pedir suporte para meu laser…

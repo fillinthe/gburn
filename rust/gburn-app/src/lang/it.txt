@@ -1224,3 +1224,14 @@ Nothing on this layer yet	Ancora niente su questo livello
 Aligning to: the Shape Picked First	Allineamento a: la prima forma scelta
 Aligning to: the Bed	Allineamento a: il piano
 Reset Layout	Ripristina la disposizione
+Support GBurn: donate (opens gburn.app). Right-click to hide this button.	Sostieni GBurn: dona (apre gburn.app). Clic destro per nascondere questo pulsante.
+Hide the Donate button	Nascondi il pulsante Dona
+Done measuring	Misura finita
+Measure the lens	Misura l’obiettivo
+Click 4 or more points along a straight edge near the photo's side, then Next edge. Two or three edges, spread out, work best.	Fai clic su 4 o più punti lungo un bordo dritto vicino al lato della foto, poi Bordo successivo. Due o tre bordi distanziati funzionano meglio.
+Next edge	Bordo successivo
+Work out the bend	Calcola la curvatura
+Laser greyed out? Ask us to support it	Laser in grigio? Chiedici di supportarlo
+K40 power	Potenza K40
+set by the layer's power (pulses)	in base alla potenza del livello (impulsi)
+Ask Us to Support My Laser…	Chiedi il supporto per il mio laser…

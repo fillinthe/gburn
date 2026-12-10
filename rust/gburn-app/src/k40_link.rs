@@ -379,7 +379,7 @@ mod tests {
         d.bed = [300.0, 200.0];
         d.add(gburn_core::geom::make_rect(10.0, 170.0, 20.0, 20.0), 0);
         let plan = gburn_core::plan::plan(&d, gburn_core::plan::Machine::default());
-        let (egv, end) = k40::job_egv(&d, &plan, &k40::K40Options { bed: d.bed, home_after: true }, k.at);
+        let (egv, end) = k40::job_egv(&d, &plan, &k40::K40Options { bed: d.bed, home_after: true, ppi: false }, k.at);
         m.borrow_mut().written.clear();
         m.borrow_mut().refuse_next = true;
         k.start(&egv, end, 1.0);

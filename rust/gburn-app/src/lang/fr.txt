@@ -1224,3 +1224,14 @@ Nothing on this layer yet	Rien sur ce calque pour l’instant
 Aligning to: the Shape Picked First	Alignement sur : la première forme choisie
 Aligning to: the Bed	Alignement sur : le plateau
 Reset Layout	Réinitialiser la disposition
+Support GBurn: donate (opens gburn.app). Right-click to hide this button.	Soutenir GBurn : faire un don (ouvre gburn.app). Clic droit pour masquer ce bouton.
+Hide the Donate button	Masquer le bouton Don
+Done measuring	Mesure terminée
+Measure the lens	Mesurer l’objectif
+Click 4 or more points along a straight edge near the photo's side, then Next edge. Two or three edges, spread out, work best.	Cliquez au moins 4 points le long d’un bord droit près du côté de la photo, puis Bord suivant. Deux ou trois bords bien répartis donnent le meilleur résultat.
+Next edge	Bord suivant
+Work out the bend	Calculer la courbure
+Laser greyed out? Ask us to support it	Laser grisé ? Demandez-nous de le prendre en charge
+K40 power	Puissance du K40
+set by the layer's power (pulses)	selon la puissance du calque (impulsions)
+Ask Us to Support My Laser…	Demander la prise en charge de mon laser…

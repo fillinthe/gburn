@@ -99,11 +99,14 @@ pub struct Egv {
     horizontal: bool,
     laser: bool,
     speed: f64,
+    /// pulses per inch while cutting (1000 = the beam stays on; MeerK40t's PPI power) and the carried count
+    pub ppi: f64,
+    ppi_acc: f64,
 }
 
 impl Default for Egv {
     fn default() -> Self {
-        Egv { out: String::new(), state: State::Rapid, x: 0, y: 0, leftward: false, topward: false, x_on: false, y_on: false, horizontal: false, laser: false, speed: 0.0 }
+        Egv { out: String::new(), state: State::Rapid, x: 0, y: 0, leftward: false, topward: false, x_on: false, y_on: false, horizontal: false, laser: false, speed: 0.0, ppi: 1000.0, ppi_acc: 0.0 }
     }
 }
 
@@ -270,7 +273,7 @@ impl Egv {
         let (sx, sy) = (dx.signum(), dy.signum());
         let mut err = ax - ay;
         let (mut cx, mut cy) = (0i64, 0i64);
-        let mut run = (0i64, 0i64, 0i64); // step x, step y, count
+        let mut run = (0i64, 0i64, 0i64, false); // step x, step y, count, beam
         while cx != dx || cy != dy {
             let e2 = 2 * err;
             let (mut stx, mut sty) = (0, 0);
@@ -292,17 +295,27 @@ impl Egv {
             }
             cx += stx;
             cy += sty;
-            if (stx, sty) == (run.0, run.1) {
+            // PPI: each mil step fires when the carried count reaches 1000
+            let fire = on && {
+                self.ppi_acc += self.ppi.clamp(0.0, 1000.0);
+                if self.ppi_acc >= 1000.0 {
+                    self.ppi_acc -= 1000.0;
+                    true
+                } else {
+                    false
+                }
+            };
+            if (stx, sty, fire) == (run.0, run.1, run.3) {
                 run.2 += 1;
             } else {
                 if run.2 > 0 {
-                    self.goto_octant(run.0 * run.2, run.1 * run.2, on);
+                    self.goto_octant(run.0 * run.2, run.1 * run.2, run.3);
                 }
-                run = (stx, sty, 1);
+                run = (stx, sty, 1, fire);
             }
         }
         if run.2 > 0 {
-            self.goto_octant(run.0 * run.2, run.1 * run.2, on);
+            self.goto_octant(run.0 * run.2, run.1 * run.2, run.3);
         }
     }
 }
@@ -312,6 +325,9 @@ pub struct K40Options {
     pub bed: [f64; 2],
     /// back to the home corner after the job
     pub home_after: bool,
+    /// power by pulses: the layer's power % (× a picture's grey share) = pulses per inch (MeerK40t's PPI); off =
+    /// the beam stays on and the knob alone sets the power
+    pub ppi: bool,
 }
 
 /// Design mm (Y up) → mils from the top-left home corner (Y down).
@@ -348,7 +364,12 @@ pub fn job_egv(doc: &Document, plan: &Plan, o: &K40Options, from: (i64, i64)) ->
         for (k, p) in st.pts[1..].iter().enumerate() {
             let w = st.pw.as_ref().and_then(|w| w.get(k)).copied().unwrap_or(1.0);
             let (x, y) = to_mils(*p, o.bed[1]);
-            e.line_to(x, y, speed, w > 0.3);
+            if o.ppi {
+                e.ppi = (l.power * 10.0 * w as f64).clamp(0.0, 1000.0);
+                e.line_to(x, y, speed, w > 0.0);
+            } else {
+                e.line_to(x, y, speed, w > 0.3);
+            }
         }
     }
     if o.home_after {
@@ -569,7 +590,7 @@ mod tests {
         let d = crate::sample();
         let job = d.for_job();
         let plan = crate::plan::plan(&job, crate::plan::Machine::default());
-        let o = K40Options { bed: d.bed, home_after: true };
+        let o = K40Options { bed: d.bed, home_after: true, ppi: false };
         let (egv, end) = job_egv(&job, &plan, &o, (0, 0));
         assert_eq!(end, (0, 0));
         let back = decode(&egv);
@@ -599,5 +620,19 @@ mod tests {
         assert!(back.speeds.iter().all(|s| s.starts_with("CV") && s.ends_with('C')));
         assert!(packets(&egv).iter().all(|p| p.bytes.len() == 34 && p.bytes[33] == crc(&p.bytes[2..32])));
         assert!(egv_file(&egv).starts_with("Document type : LHYMICRO-GL file\n"));
+    }
+
+    #[test]
+    fn ppi_pulses_the_beam_by_the_power() {
+        // a 100-mil cut at 1000, 500 and 250 pulses per inch: every step, every other step, every fourth step burns
+        for (ppi, burnt) in [(1000.0, 100), (500.0, 50), (250.0, 25)] {
+            let mut e = Egv::at(0, 0);
+            e.ppi = ppi;
+            e.line_to(100, 0, 20.0, true);
+            let d = decode(&e.out);
+            let on: i64 = d.burns.iter().map(|[a, b]| (b.0 - a.0).abs().max((b.1 - a.1).abs())).sum();
+            assert_eq!(on, burnt, "{ppi}: {}", e.out);
+            assert_eq!(e.x, 100);
+        }
     }
 }

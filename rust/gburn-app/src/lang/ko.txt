@@ -1224,3 +1224,14 @@ Nothing on this layer yet	이 레이어에는 아직 아무것도 없습니다
 Aligning to: the Shape Picked First	정렬 기준: 처음 선택한 도형
 Aligning to: the Bed	정렬 기준: 베드
 Reset Layout	레이아웃 초기화
+Support GBurn: donate (opens gburn.app). Right-click to hide this button.	GBurn 후원: 기부하기 (gburn.app 열림). 오른쪽 클릭으로 이 버튼을 숨길 수 있습니다.
+Hide the Donate button	기부 버튼 숨기기
+Done measuring	측정 완료
+Measure the lens	렌즈 측정
+Click 4 or more points along a straight edge near the photo's side, then Next edge. Two or three edges, spread out, work best.	사진 가장자리 근처의 곧은 모서리를 따라 4개 이상의 점을 클릭한 다음 다음 모서리를 누르세요. 떨어져 있는 모서리 두세 개가 가장 좋습니다.
+Next edge	다음 모서리
+Work out the bend	왜곡 계산
+Laser greyed out? Ask us to support it	레이저가 회색인가요? 지원을 요청하세요
+K40 power	K40 출력
+set by the layer's power (pulses)	레이어 출력으로 설정 (펄스)
+Ask Us to Support My Laser…	내 레이저 지원 요청…
