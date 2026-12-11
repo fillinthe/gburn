@@ -15399,7 +15399,7 @@ impl App {
                             ui.end_row();
                             ui.label(tr("Baud rate"));
                             widgets::combo_box("baud").selected_text(m.baud.to_string()).width(120.0).show_ui(ui, |ui| {
-                                for b in [115_200u32, 250_000, 230_400, 57_600, 9_600] {
+                                for b in [115_200u32, 250_000, 230_400, 57_600, 38_400, 19_200, 9_600] {
                                     ui.selectable_value(&mut m.baud, b, b.to_string());
                                 }
                             });

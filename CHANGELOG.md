@@ -2,6 +2,10 @@
 
 Every GBurn release, newest first. Downloads are on the [releases page](https://github.com/gworkshopapps/gburn/releases).
 
+## 0.4.28
+
+- **Baud rates 38400 and 19200.** Machine Settings › Controller › Baud rate now lists them, for GRBL boards that use them (NEJE Master 2 and other older diode lasers).
+
 ## 0.4.27
 
 - **Ruida: Fill layers engrave at full speed again.** Fill scan lines now go to the controller in scan mode, the way RDWorks sends them, so the head reaches the set speed on short lines. Outlines stay in vector mode, and a Fill + Line layer goes as two Ruida layers. An angled fill stays in vector mode.
