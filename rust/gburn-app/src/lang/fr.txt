@@ -1237,3 +1237,13 @@ set by the layer's power (pulses)	selon la puissance du calque (impulsions)
 Ask Us to Support My Laser…	Demander la prise en charge de mon laser…
 Show Names Under the Tools	Afficher les noms sous les outils
 Hide Names Under the Tools	Masquer les noms sous les outils
+Keyboard shortcuts	Raccourcis clavier
+Other	Autres
+Simulation Slower	Simulation plus lente
+Simulation Faster	Simulation plus rapide
+Pause / Resume the Job	Mettre en pause / reprendre la tâche
+Paste Here	Coller ici
+Command Palette	Palette de commandes
+Solid / Shaded Fills	Remplissages pleins / ombrés
+Undo	Annuler
+Redo	Rétablir

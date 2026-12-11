@@ -1237,3 +1237,13 @@ set by the layer's power (pulses)	nach der Leistung der Ebene (Pulse)
 Ask Us to Support My Laser…	Unterstützung für meinen Laser anfragen…
 Show Names Under the Tools	Namen unter den Werkzeugen zeigen
 Hide Names Under the Tools	Namen unter den Werkzeugen ausblenden
+Keyboard shortcuts	Tastenkürzel
+Other	Weitere
+Simulation Slower	Simulation langsamer
+Simulation Faster	Simulation schneller
+Pause / Resume the Job	Auftrag pausieren / fortsetzen
+Paste Here	Hier einfügen
+Command Palette	Befehlspalette
+Solid / Shaded Fills	Flächen voll / schattiert
+Undo	Rückgängig
+Redo	Wiederholen

@@ -2,6 +2,13 @@
 
 Every GBurn release, newest first. Downloads are on the [releases page](https://github.com/gworkshopapps/gburn/releases).
 
+## 0.4.27
+
+- **Ruida: Fill layers engrave at full speed again.** Fill scan lines now go to the controller in scan mode, the way RDWorks sends them, so the head reaches the set speed on short lines. Outlines stay in vector mode, and a Fill + Line layer goes as two Ruida layers. An angled fill stays in vector mode.
+- **Windows installer.** GBurn-0.4.27-Windows-setup.exe installs GBurn for your user (no administrator rights), adds a Start menu entry and an optional desktop shortcut, opens .gburn files, and comes with an uninstaller. The portable zip is still there.
+- **Settings › Keyboard shortcuts.** Change, clear or reset any shortcut, with conflicts shown. Menus show your keys.
+- If the laser drops off USB, the message now says the connection dropped instead of showing only Windows' "Access denied".
+
 ## 0.4.26
 
 - **Vietnamese (Tiếng Việt).** Settings › General › Language. Words in the shared GWorkshop dialogs follow when the next shared update lands.

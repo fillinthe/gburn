@@ -1237,3 +1237,13 @@ set by the layer's power (pulses)	según la potencia de la capa (pulsos)
 Ask Us to Support My Laser…	Pedir soporte para mi láser…
 Show Names Under the Tools	Mostrar los nombres bajo las herramientas
 Hide Names Under the Tools	Ocultar los nombres bajo las herramientas
+Keyboard shortcuts	Atajos de teclado
+Other	Otros
+Simulation Slower	Simulación más lenta
+Simulation Faster	Simulación más rápida
+Pause / Resume the Job	Pausar / reanudar el trabajo
+Paste Here	Pegar aquí
+Command Palette	Paleta de comandos
+Solid / Shaded Fills	Rellenos sólidos / sombreados
+Undo	Deshacer
+Redo	Rehacer

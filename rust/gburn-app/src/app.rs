@@ -733,9 +733,10 @@ pub struct App {
     opened_tx: Sender<(String, Vec<u8>)>,
     opened_rx: Receiver<(String, Vec<u8>)>,
     fitted: bool,
-    show_keys: bool,
-    /// your own shortcuts: (keys Mac style, e.g. "⇧⌘E", command id); they win over the built-in ones; store `keymap`
-    keymap: Vec<(String, String)>,
+    /// Settings › Keyboard shortcuts (gcarve-ui's shared page; the keys live in gcarve_ui::keymap, store `keys.json`)
+    keys_page: gcarve_ui::keymap::Page,
+    /// the language the shortcut list was made in (names are translated)
+    keys_lang: String,
     /// Settings › join loose ends on import (open paths meeting within 0.05 mm); store key `importjoin`, on by default
     import_join: bool,
     /// Settings' smaller switches (store `prefs`)
@@ -746,9 +747,6 @@ pub struct App {
     nudge_mm: f64,
     /// your default cut settings per layer mode (store `layerdefaults`): new layers and Reset to default use them
     layer_defaults: Vec<gburn_core::Layer>,
-    /// the command waiting for its new key (Keyboard Shortcuts › Set), and the editor's search
-    key_capture: Option<String>,
-    key_search: String,
     show_about: bool,
     show_machine: bool,
     show_text: bool,
@@ -1467,18 +1465,13 @@ impl App {
                 app.welcome = false;
                 app.tour_to(d[4..].parse().ok().filter(|k: &usize| *k < TOUR.len()));
             }
-            Ok("keys") => app.show_keys = true,
+            Ok("keys") => (app.show_prefs, app.prefs_tab) = (true, 1),
             Ok("scantest") => {
                 app.doc.shapes.clear();
                 app.doc.layers.truncate(1);
                 app.scan_offset_test();
             }
-            Ok("keymap") => {
-                app.show_keys = true;
-                app.key_search = "fit".into();
-                app.keymap = vec![("⇧⌘B".into(), "zoombed".into())];
-                app.key_capture = Some("fitbed".into());
-            }
+            Ok("keymap") => (app.show_prefs, app.prefs_tab) = (true, 1),
             Ok("settings") => app.show_prefs = true,
             Ok(m) if m.starts_with("settings") && m.len() == 9 => {
                 app.show_prefs = true;
@@ -1612,15 +1605,13 @@ impl App {
             opened_tx,
             opened_rx,
             fitted: false,
-            show_keys: false,
-            keymap: get("keymap").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default(),
-            key_capture: None,
+            keys_page: Default::default(),
+            keys_lang: String::new(),
             node_r: "2".into(),
             import_join: get("importjoin").as_deref() != Some("0"),
             prefs: get("prefs").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default(),
             nudge_mm: get("nudge").and_then(|s| s.parse().ok()).filter(|v: &f64| *v > 0.0).unwrap_or(1.0),
             layer_defaults: get("layerdefaults").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default(),
-            key_search: String::new(),
             show_about: false,
             show_machine: false,
             show_text: false,
@@ -5086,7 +5077,7 @@ impl App {
                     self.account.open = true;
                 }
             }
-            "keys" => self.show_keys = true,
+            "keys" => (self.show_prefs, self.prefs_tab) = (true, 1),
             "about" => self.show_about = true,
             "palette" => self.palette.open(ctx),
             "update" => self.help.open_update(ctx),
@@ -7258,6 +7249,12 @@ impl App {
         let map: std::collections::HashMap<&str, String> = SETTINGS_KEYS.iter().filter_map(|k| keys.get(*k).and_then(|v| v.as_str()).map(|v| (*k, v.to_string()))).collect();
         // read back through the start-up code, so a damaged value falls back the same way it would there
         let fresh = App::with_settings(&|k| map.get(k).cloned());
+        if let Some(t) = map.get("keys.json") {
+            gcarve_ui::keymap::reset_all();
+            for (id, k) in serde_json::from_str::<std::collections::HashMap<String, String>>(t).unwrap_or_default() {
+                gcarve_ui::keymap::set(&id, Some(&k));
+            }
+        }
         for (k, v) in &map {
             store::save(k, v);
         }
@@ -7278,7 +7275,7 @@ impl App {
         if !cfg!(test) {
             theme::init(); // the imported look; the next frame's follow_system shows it
         }
-        (self.keymap, self.nudge_mm, self.import_join, self.layer_defaults, self.prefs) = (fresh.keymap, fresh.nudge_mm, fresh.import_join, fresh.layer_defaults, fresh.prefs);
+        (self.nudge_mm, self.import_join, self.layer_defaults, self.prefs) = (fresh.nudge_mm, fresh.import_join, fresh.layer_defaults, fresh.prefs);
         self.presets = fresh.presets;
         self.font_lists = fresh.font_lists;
         self.mdb_favs = fresh.mdb_favs;
@@ -8959,7 +8956,6 @@ impl App {
             &mut self.show_cuts,
             &mut self.show_grbl,
             &mut self.show_history,
-            &mut self.show_keys,
             &mut self.show_lib,
             &mut self.show_machine,
             &mut self.show_matlib,
@@ -9005,31 +9001,110 @@ impl App {
 
     // ---- keyboard -------------------------------------------------------------------------------------------------
 
-    fn keys(&mut self, ctx: &egui::Context) {
-        // Keyboard Shortcuts › Set: the next key (with its modifiers) becomes that command's; Esc cancels, ⌫ clears
-        let presses: Vec<(Key, egui::Modifiers)> =
-            ctx.input(|i| i.events.iter().filter_map(|e| if let egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } = e { Some((*key, *modifiers)) } else { None }).collect());
-        if let Some(id) = self.key_capture.clone() {
-            if let Some(&(k, m)) = presses.first() {
-                match k {
-                    Key::Escape => {}
-                    Key::Backspace | Key::Delete => self.keymap.retain(|(_, c)| *c != id),
-                    _ => {
-                        let combo = combo_text(k, m);
-                        self.keymap.retain(|(kc, c)| *c != id && *kc != combo);
-                        self.status = format!("{} = {}", theme::keys(&combo), id);
-                        self.keymap.push((combo, id));
+    /// Settings › Keyboard shortcuts (app standard §9, gcarve-ui's shared table): hands the commands over (again when
+    /// the language changes or the page is open), brings over keys kept before it, and runs the keys pressed this frame.
+    fn shortcuts(&mut self, ctx: &egui::Context) {
+        use gcarve_ui::keymap::{self, Cmd};
+        if !keymap::has_commands() || self.keys_lang != self.lang || (self.show_prefs && self.prefs_tab == 1) {
+            self.keys_lang = self.lang.clone();
+            /// run from a text field or a dialog too; the rest only on the drawing
+            const GLOBAL: [&str; 10] = ["new", "open", "save", "saveas", "import", "prefs", "print", "printbw", "palette", "stop"];
+            let mut cmds = Vec::new();
+            let mut add = |id: &str, name: &str, group: &str, key: &str| {
+                if !matches!(id, "cut" | "copy" | "paste" | "about" | "quit" | "delete") && !id.contains(['/', '\\']) && !id.starts_with("recent") && !id.starts_with("openpath") {
+                    cmds.push(Cmd { id: id.into(), name: tr(name).trim_end_matches('…').into(), group: group.into(), default: key.into(), global: GLOBAL.contains(&id) });
+                }
+            };
+            for d in TOOLS {
+                add(&format!("tool:{}", d.name), d.name, tr("Tools"), d.key);
+            }
+            fn walk(nodes: &[menu::Node], group: &str, add: &mut dyn FnMut(&str, &str, &str, &str)) {
+                for n in nodes {
+                    match n {
+                        menu::Node::Item { label, default, id, .. } => add(id, label, group, default),
+                        menu::Node::Sub { label, items, .. } => walk(items, &format!("{group} › {}", tr(label)), add),
+                        menu::Node::Sep => {}
                     }
                 }
-                store::save("keymap", &serde_json::to_string(&self.keymap).unwrap_or_default());
-                self.key_capture = None;
             }
+            for (title, items) in self.menu_model() {
+                walk(&items, tr(&title), &mut add);
+            }
+            // keys with no menu row
+            for (id, name, key) in [
+                ("palette", "Command Palette", "⌘K"),
+                ("undo", "Undo", "⌘Z"),
+                ("redo", "Redo", "⇧⌘Z"),
+                ("selall", "Select All", "⌘A"),
+                ("dup", "Duplicate", "⌘D"),
+                ("save", "Save", "⌘S"),
+                ("saveas", "Save As", "⇧⌘S"),
+                ("open", "Open", "⌘O"),
+                ("import", "Import", "⌘I"),
+                ("new", "New", "⌘N"),
+                ("prefs", "Settings", "⌘,"),
+                ("print", "Print", "⌘P"),
+                ("printbw", "Print in Black", "⇧⌘P"),
+                ("twopoint", "Two-Point Rotate / Scale", "⌘2"),
+                ("lock", "Lock", "⌘L"),
+                ("unlockall", "Unlock All", "⇧⌘L"),
+                ("group", "Group", "⌘G"),
+                ("ungroup", "Ungroup", "⇧⌘G"),
+                ("paste-inplace", "Paste in Place", "⌥⌘V"),
+                ("paste-here", "Paste Here", "⇧⌘V"),
+                ("zoomsel", "Zoom to Selection", "Z"),
+                ("preview", "Preview", "P"),
+                ("extents", "Fit the Design", "F"),
+                ("text", "Text", "T"),
+                ("simslower", "Simulation Slower", "["),
+                ("simfaster", "Simulation Faster", "]"),
+                ("fillsolid", "Solid / Shaded Fills", "⌥W"),
+                ("pause", "Pause / Resume the Job", "Space"),
+            ] {
+                add(id, name, tr("Other"), key);
+            }
+            // a menu row without a key yet gets the built-in one listed above (the first of an id wins in set_commands)
+            let fixed: std::collections::HashMap<String, String> = cmds.iter().filter(|c| !c.default.is_empty()).map(|c| (c.id.clone(), c.default.clone())).collect();
+            for c in &mut cmds {
+                if c.default.is_empty() {
+                    c.default = fixed.get(&c.id).cloned().unwrap_or_default();
+                }
+            }
+            keymap::set_commands(cmds);
+            // keys kept by GBurn before the shared page (store `keymap` = [(key, id)]): once, then gone
+            if let Some(old) = store::load("keymap").and_then(|t| serde_json::from_str::<Vec<(String, String)>>(&t).ok()) {
+                for (k, id) in old {
+                    keymap::set(&id, Some(&k));
+                }
+                store::remove("keymap");
+            }
+        }
+        if self.palette.open || self.obj_rename.is_some() {
             return;
         }
-        if ctx.input(|i| i.modifiers.command && i.key_pressed(Key::K)) {
-            self.palette.open(ctx);
-            return;
+        // the Nodes tool's hover keys (D, I, M, C, S, B, L, T, E, A) come before the tools' letters
+        if self.tool == Tool::Nodes && !ctx.memory(|m| m.focused().is_some()) {
+            let plain: Vec<Key> = ctx.input(|i| {
+                i.events.iter().filter_map(|e| match e {
+                    egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } if modifiers.is_none() => Some(*key),
+                    _ => None,
+                }).collect()
+            });
+            for k in plain {
+                if matches!(k, Key::D | Key::I | Key::M | Key::C | Key::S | Key::B | Key::L | Key::T | Key::E | Key::A) && self.node_hotkey(ctx, k) {
+                    ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Key { key, modifiers, .. } if *key == k && modifiers.is_none())));
+                }
+            }
         }
+        for id in keymap::pressed(ctx) {
+            self.run(ctx, &id);
+        }
+    }
+
+    fn keys(&mut self, ctx: &egui::Context) {
+        self.shortcuts(ctx);
+        let presses: Vec<(Key, egui::Modifiers)> =
+            ctx.input(|i| i.events.iter().filter_map(|e| if let egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } = e { Some((*key, *modifiers)) } else { None }).collect());
         // (a name being typed in the layer list: its Esc has already taken the focus away, and is the field's alone)
         if self.palette.open || self.obj_rename.is_some() || ctx.memory(|m| m.focused().is_some()) {
             return;
@@ -9056,43 +9131,15 @@ impl App {
         }
         let (cmd, shift) = ctx.input(|i| (i.modifiers.command, i.modifiers.shift));
         for (k, m) in presses {
-            // your own shortcuts first
-            if let Some(id) = self.keymap.iter().find(|(kc, _)| *kc == combo_text(k, m)).map(|(_, c)| c.clone()) {
-                self.run(ctx, &id);
-                continue;
-            }
-            // ⌥W: solid / shaded fills (LightBurn's Alt+W view style)
-            if k == Key::W && m.alt && !m.command {
-                self.run(ctx, "fillsolid");
-                continue;
-            }
+            let _ = m;
             let c = match (k, cmd, shift) {
                 (Key::C | Key::X | Key::V, true, false) if !done.is_empty() => continue, // already done by the clipboard event
-                (Key::Z, true, false) => "undo",
-                (Key::Z, true, true) | (Key::Y, true, _) => "redo",
-                (Key::A, true, false) => "selall",
-                (Key::Num2, true, false) => "twopoint",
-                (Key::P, true, false) => "print",
-                (Key::P, true, true) => "printbw",
-                (Key::D | Key::I | Key::M | Key::C | Key::S | Key::B | Key::L | Key::T | Key::E | Key::A, false, false) if self.tool == Tool::Nodes && self.node_hotkey(ctx, k) => continue,
+                (Key::Y, true, _) => "redo", // ⇧⌘Z is the keymap's; ⌘Y too, as on a PC
                 (Key::Tab, false, false) => "selnext",
                 (Key::Tab, false, true) => "selprev",
-                (Key::D, true, _) => "dup",
                 (Key::C, true, _) => "copy",
                 (Key::X, true, _) => "cut",
-                (Key::V, true, false) if ctx.input(|i| i.modifiers.alt) => "paste-inplace",
                 (Key::V, true, false) => "paste",
-                (Key::V, true, true) => "paste-here",
-                (Key::L, true, false) => "lock",
-                (Key::L, true, true) => "unlockall",
-                (Key::G, true, false) => "group",
-                (Key::G, true, true) => "ungroup",
-                (Key::S, true, false) => "save",
-                (Key::S, true, true) => "saveas",
-                (Key::O, true, false) => "open",
-                (Key::I, true, _) => "import",
-                (Key::N, true, _) => "new",
-                (Key::Comma, true, _) => "prefs",
                 (Key::Delete | Key::Backspace, _, _) if self.tool == Tool::Nodes && self.node_sel.is_some() => "nodedel",
                 (Key::Delete | Key::Backspace, _, _) => "delete",
                 (Key::Escape, _, _) => {
@@ -9106,22 +9153,6 @@ impl App {
                     self.finish_crop();
                     continue;
                 }
-                (Key::S, false, _) => "tool:Select",
-                (Key::R, false, _) => "tool:Rectangle",
-                (Key::N, false, _) => "tool:Nodes",
-                (Key::M, false, _) => "tool:Measure",
-                (Key::K, false, _) => "tool:Trim",
-                (Key::Z, false, _) => "zoomsel",
-                (Key::E, false, _) => "tool:Ellipse",
-                (Key::O, false, _) => "tool:Polygon",
-                (Key::L, false, _) => "tool:Line",
-                (Key::H, false, _) => "tool:Pan",
-                (Key::P, false, _) => "preview",
-                (Key::OpenBracket, false, _) if self.preview => "simslower",
-                (Key::CloseBracket, false, _) if self.preview => "simfaster",
-                (Key::F, false, _) => "extents",
-                (Key::T, false, _) => "text",
-                (Key::Space, _, _) => "pause",
                 (Key::ArrowLeft | Key::ArrowRight | Key::ArrowUp | Key::ArrowDown, _, _) => {
                     self.finish_crop(); // a nudge would move the picture from under the crop frame
                     let step = self.nudge_mm * if shift { 10.0 } else { 1.0 };
@@ -15718,10 +15749,10 @@ impl App {
         if self.show_prefs {
             let mut open = true;
             let mut run: Option<String> = None;
-            widgets::Dialog::new(tr("Settings")).open(&mut open).modeless(self.dialog_at(), egui::Align2::RIGHT_TOP).width(380.0).show(ctx, |ui| {
+            widgets::Dialog::new(tr("Settings")).open(&mut open).modeless(self.dialog_at(), egui::Align2::RIGHT_TOP).width(600.0).show(ctx, |ui| {
                 // four short pages instead of one long scrolling list (owner, 2026-11-14: "needs tabs for sections")
                 ui.horizontal(|ui| {
-                    for (k, name) in ["General", "Mouse", "Design", "Laser"].into_iter().enumerate() {
+                    for (k, name) in ["General", "Keyboard shortcuts", "Design", "Laser"].into_iter().enumerate() {
                         if widgets::tab(ui, self.prefs_tab == k as u8, tr(name), theme::accent()).clicked() {
                             self.prefs_tab = k as u8;
                         }
@@ -15798,7 +15829,8 @@ impl App {
                 });
                     }
                     1 => {
-                ui.label(RichText::new(tr("Mouse and trackpad")).strong());
+                let mut page = std::mem::take(&mut self.keys_page);
+                page.ui(ui, |ui| {
                 for (i, (name, what)) in NAV_MODES.iter().enumerate() {
                     if widgets::radio(ui, self.nav == i as u8, tr(name)).clicked() {
                         run = Some(format!("nav:{i}"));
@@ -15822,6 +15854,8 @@ impl App {
                     }
                     ui.label(tr("px"));
                 });
+                });
+                self.keys_page = page;
                     }
                     2 => {
                 let (mut f, mut o) = (self.show_fills, self.osnap);
@@ -15895,86 +15929,6 @@ impl App {
             if let Some(c) = run {
                 self.run(ctx, &c);
             }
-        }
-        if self.show_keys {
-            let mut open = true;
-            widgets::Dialog::new(tr("Keyboard Shortcuts")).open(&mut open).modeless(self.dialog_at(), egui::Align2::RIGHT_TOP).width(380.0).show(ctx, |ui| {
-                // your own: any command, any key
-                ui.label(RichText::new(tr("Your shortcuts")).strong());
-                ui.add(widgets::field(&mut self.key_search).hint_text(tr("Find a command…")).desired_width(f32::INFINITY));
-                let q = self.key_search.to_lowercase();
-                let cmds: Vec<Command> =
-                    self.commands().into_iter().filter(|c| q.is_empty() && self.keymap.iter().any(|(_, id)| *id == c.id) || !q.is_empty() && c.text.to_lowercase().contains(&q)).take(60).collect();
-                let mut clear: Option<String> = None;
-                egui::ScrollArea::vertical().max_height(260.0).id_salt("keymap").show(ui, |ui| {
-                    egui::Grid::new("keymap").num_columns(3).spacing([12.0, 4.0]).show(ui, |ui| {
-                        for c in cmds {
-                            ui.scope(|ui| {
-                                ui.set_width(210.0);
-                                ui.add(egui::Label::new(&c.text).truncate());
-                            });
-                            let waiting = self.key_capture.as_deref() == Some(c.id.as_str());
-                            let label = if waiting {
-                                "Press a key…".to_string()
-                            } else if c.key.is_empty() {
-                                "Set".to_string()
-                            } else {
-                                theme::keys(&c.key).into_owned()
-                            };
-                            if ui.selectable_label(waiting, label).on_hover_text("Click, then press the key (Esc cancels, ⌫ clears)").clicked() {
-                                self.key_capture = Some(c.id.clone());
-                                ui.memory_mut(|m| m.surrender_focus(ui.id()));
-                            }
-                            if self.keymap.iter().any(|(_, id)| *id == c.id) && IconButton::new("x").tip("Back to the built-in key").size(12.0).show(ui).clicked() {
-                                clear = Some(c.id.clone());
-                            }
-                            ui.end_row();
-                        }
-                    });
-                });
-                if self.key_search.is_empty() && self.keymap.is_empty() {
-                    ui.label(RichText::new(tr("Type to find a command, then Set and press its key.")).color(theme::text_dim()).small());
-                }
-                if let Some(id) = clear {
-                    self.keymap.retain(|(_, c)| *c != id);
-                    store::save("keymap", &serde_json::to_string(&self.keymap).unwrap_or_default());
-                }
-                ui.add_space(8.0);
-                egui::CollapsingHeader::new("Built-in keys").default_open(false).show(ui, |ui| {
-                    egui::Grid::new("keys").num_columns(2).spacing([24.0, 4.0]).show(ui, |ui| {
-                        for d in TOOLS {
-                            ui.label(d.name);
-                            ui.label(RichText::new(theme::keys(d.key)).color(theme::text_dim()));
-                            ui.end_row();
-                        }
-                        for (n, k) in [
-                            ("Text", "T"),
-                            ("Preview", "P"),
-                            ("Fit the design", "F"),
-                            ("Command Palette", "⌘K"),
-                            ("Undo / Redo", "⌘Z / ⇧⌘Z"),
-                            ("Duplicate", "⌘D"),
-                            ("Delete", "⌫"),
-                            ("Select All", "⌘A"),
-                            ("Nudge 1 mm / 10 mm", "Arrows / ⇧ Arrows"),
-                            ("Pause / Resume the job", "Space"),
-                            ("Pan", "Middle drag, Space + drag (CAD mouse: right drag)"),
-                            ("Zoom", "Pinch, ⌘ scroll (mouse: the wheel)"),
-                            ("Settings", "⌘,"),
-                            ("Square / circle / snap to 5 mm", "⇧ while drawing"),
-                            ("Cancel", "Esc"),
-                        ] {
-                            ui.label(n);
-                            ui.label(RichText::new(theme::keys(k)).color(theme::text_dim()));
-                            ui.end_row();
-                        }
-                    });
-                });
-            });
-            if !open {
-                self.key_capture = None;
-            }
-            self.show_keys = open;
         }
         if self.show_about {
             let mut open = true;
@@ -16241,11 +16195,9 @@ impl App {
         for (t, k, id) in [("Keyboard Shortcuts", "", "keys"), ("Report a Bug…", "", "bug"), ("Request a Change…", "", "idea"), ("Check for Updates", "", "update"), ("About GBurn", "", "about")] {
             add("Help", t, k, id);
         }
-        // your own shortcuts show in the palette and the editor
+        // the keys as set in Settings › Keyboard shortcuts
         for c in &mut v {
-            if let Some((kc, _)) = self.keymap.iter().find(|(_, id)| *id == c.id) {
-                c.key = kc.clone();
-            }
+            c.key = gcarve_ui::keymap::shown(&c.id, &c.key);
         }
         // LightBurn's names, so a mover finds the GBurn command by the word they know (GCarve does the same for VCarve's)
         for (lb, ours, id) in LIGHTBURN_NAMES {
@@ -18189,22 +18141,23 @@ impl App {
         }
         (self.poly, self.tool) = (poly0, t0);
         self.set_tool(t0);
-        // your own shortcut: Set on "Fit the Bed", press ⇧⌘B, then ⇧⌘B fits the bed
-        let km0 = self.keymap.clone();
+        // your own shortcut (Settings › Keyboard shortcuts): ⇧⌘B for Fit the Bed, then ⇧⌘B fits the bed
         // a press then its release (egui calls a second press of a key still down a repeat)
         let key_ev = |k: Key, m: egui::Modifiers| egui::RawInput {
             events: [true, false].map(|pressed| egui::Event::Key { key: k, physical_key: None, pressed, repeat: false, modifiers: m }).to_vec(),
             ..Default::default()
         };
         let m = egui::Modifiers { shift: true, command: true, ..Default::default() };
-        self.key_capture = Some("zoombed".into());
-        ctx.run_ui(key_ev(Key::B, m), |ui| self.keys(ui.ctx())).textures_delta.clear();
+        ctx.run_ui(Default::default(), |ui| self.keys(ui.ctx())).textures_delta.clear(); // hands the commands over
+        gcarve_ui::keymap::set("zoombed", Some("⇧⌘B"));
         self.center = pt(-500.0, -500.0);
         ctx.run_ui(key_ev(Key::B, m), |ui| self.keys(ui.ctx())).textures_delta.clear();
-        if self.keymap != vec![("⇧⌘B".to_string(), "zoombed".to_string())] || geom::dist(self.center, pt(self.doc.bed[0] / 2.0, self.doc.bed[1] / 2.0)) > 1e-6 {
-            return Err(format!("custom shortcut: {:?}, centre {:?}", self.keymap, self.center));
+        let fitted = geom::dist(self.center, pt(self.doc.bed[0] / 2.0, self.doc.bed[1] / 2.0)) < 1e-6;
+        let undo_key = gcarve_ui::keymap::current("undo");
+        gcarve_ui::keymap::set("zoombed", None);
+        if !fitted || undo_key.as_deref() != Some("⌘Z") {
+            return Err(format!("custom shortcut: centre {:?}, undo {undo_key:?}", self.center));
         }
-        self.keymap = km0;
         // flood fill on the sample's Engrave layer: same cut, less travel
         let fl = |a: &App| plan(&a.doc.for_job(), Machine::default());
         let before = fl(self);
@@ -19325,7 +19278,7 @@ const SETTINGS_KEYS: [&str; 26] = [
     "zoominvert",
     "gridshow",
     "gridmm",
-    "keymap",
+    "keys.json",
     "nudge",
     "importjoin",
     "layerdefaults",
@@ -19413,24 +19366,6 @@ fn label_at(text: &str, h: f64, x: f64, y: f64) -> Vec<Contour> {
     cs.iter().map(|c| transformed(c, &mv)).collect()
 }
 
-/// a key with its modifiers, Mac style (⌃⌥⇧⌘ then the key): `theme::keys` shows it as Ctrl+… elsewhere
-fn combo_text(k: Key, m: egui::Modifiers) -> String {
-    let mut s = String::new();
-    if m.mac_cmd && m.ctrl {
-        s.push('⌃'); // the Mac's Control (⌘ is `command` everywhere)
-    }
-    if m.alt {
-        s.push('⌥');
-    }
-    if m.shift {
-        s.push('⇧');
-    }
-    if m.command {
-        s.push('⌘');
-    }
-    s + k.symbol_or_name()
-}
-
 /// Settings › Mouse and trackpad (index = `App.nav`)
 /// The first-run tour's steps (title, words), in `tour_rects` order
 const TOUR: [(&str, &str); 6] = [
@@ -19495,7 +19430,7 @@ fn text_label(ui: &mut egui::Ui, text: &str) {
 fn menu_nodes(ui: &mut egui::Ui, nodes: &[Node], cmd: &mut Option<String>) {
     for n in nodes {
         match n {
-            Node::Item { label, key, on, id } => {
+            Node::Item { label, key, on, id, .. } => {
                 if ui.add_enabled_ui(*on, |ui| widgets::menu_item(ui, tr(label), key)).inner.clicked() {
                     *cmd = Some(id.clone());
                     ui.close();

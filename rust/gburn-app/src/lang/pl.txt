@@ -1237,3 +1237,13 @@ set by the layer's power (pulses)	według mocy warstwy (impulsy)
 Ask Us to Support My Laser…	Poproś o obsługę mojego lasera…
 Show Names Under the Tools	Pokaż nazwy pod narzędziami
 Hide Names Under the Tools	Ukryj nazwy pod narzędziami
+Keyboard shortcuts	Skróty klawiszowe
+Other	Inne
+Simulation Slower	Symulacja wolniej
+Simulation Faster	Symulacja szybciej
+Pause / Resume the Job	Wstrzymaj / wznów zadanie
+Paste Here	Wklej tutaj
+Command Palette	Paleta poleceń
+Solid / Shaded Fills	Wypełnienia pełne / cieniowane
+Undo	Cofnij
+Redo	Ponów

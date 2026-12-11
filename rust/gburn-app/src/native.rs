@@ -43,7 +43,7 @@ fn build(nodes: &[Node], into: &Submenu) {
     for n in nodes {
         match n {
             Node::Item { id, .. } if matches!(id.as_str(), "about" | "prefs" | "quit") => {}
-            Node::Item { label, key, on, id } => {
+            Node::Item { label, key, on, id, .. } => {
                 let _ = into.append(&MenuItem::with_id(id.as_str(), tr(label), *on, accel(key)));
             }
             Node::Sep => {

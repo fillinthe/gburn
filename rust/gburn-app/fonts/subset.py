@@ -10,7 +10,13 @@ def cut(src, text, out):
 NAMES = {'ja': '日本語', 'zh': '简体中文', 'ko': '한국어'}
 for code, src in (a.split('=', 1) for a in sys.argv[1:]):
     name = NAMES[code]
-    text = ''.join(sorted(set(open(os.path.join(lang, code + '.txt'), encoding='utf-8').read()) - set('\n\t'))) + ascii_
+    chars = set(open(os.path.join(lang, code + '.txt'), encoding='utf-8').read())
+    # gcarve-ui's own pack too (its shared dialogs, the Keyboard shortcuts page): GBurn draws those with this font
+    shared = os.path.join(here, '..', '..', '..', '..', 'gcarve', 'rust', 'gcarve-ui', 'lang', code + '.json')
+    if os.path.exists(shared):
+        import json
+        chars |= set(''.join(json.load(open(shared, encoding='utf-8')).values()))
+    text = ''.join(sorted(chars - set('\n\t'))) + ascii_
     cut(src, text, 'cjk-%s.ttf' % code)
     cut(src, name, 'names-%s.ttf' % code)
     n = os.path.join(here, 'names-%s.ttf' % code)  # no tweak is set on these: pin them at Regular

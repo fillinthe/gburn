@@ -241,9 +241,9 @@ impl RdJob {
 }
 
 /// Bounds in machine µm of every stroke of layer `li` (None when it has none).
-fn layer_bounds(plan: &Plan, o: &RdOptions, li: usize) -> Option<[i64; 4]> {
+fn layer_bounds(doc: &Document, plan: &Plan, o: &RdOptions, key: (usize, bool)) -> Option<[i64; 4]> {
     let mut r: Option<[i64; 4]> = None;
-    for s in plan.strokes.iter().filter(|s| s.layer == li) {
+    for s in plan.strokes.iter().filter(|s| part_key(doc, s) == key) {
         for p in &s.pts {
             let (x, y) = o.to_machine(*p);
             r = Some(match r {
@@ -255,8 +255,16 @@ fn layer_bounds(plan: &Plan, o: &RdOptions, li: usize) -> Option<[i64; 4]> {
     r
 }
 
-/// The job as the controller runs it (unswizzled). Layers in plan order, one Ruida "part" each; every stroke a jump
-/// then marks. Fill and Image layers go as vector scan lines (the controller's raster mode is not used).
+/// A stroke's Ruida part: its layer, and whether it is a horizontal scan line of a Fill / Fill + Line / Image layer.
+/// Scan lines go in a scan-mode part (CA 01 01, CA 41 n 01, as RDWorks writes a scan layer: the controller adds its
+/// own run-up and engraves at the set speed); everything else in a vector part (CA 01 00, CA 41 n 00: in scan mode
+/// some Ruidas fire only along X, Sabko 1310 report 2026-12-02). A Fill + Line layer becomes two parts.
+fn part_key(doc: &Document, s: &crate::plan::Stroke) -> (usize, bool) {
+    let fill = matches!(doc.layers[s.layer].mode, crate::Mode::Fill | crate::Mode::FillLine | crate::Mode::Image);
+    (s.layer, fill && s.dwell_ms <= 0.0 && s.pts.len() >= 2 && s.pts.iter().all(|p| (p.y - s.pts[0].y).abs() < 1e-6))
+}
+
+/// The job as the controller runs it (unswizzled). Parts (`part_key`) in plan order; every stroke a jump then marks.
 /// [min 1, max 1, min 2, max 2] power % for a layer: both heads alike (a single-head machine ignores laser 2), or one
 /// head with the other at 0 (`Layer.head`)
 fn head_powers(l: &crate::Layer) -> [f64; 4] {
@@ -276,11 +284,12 @@ pub fn rd_commands(doc: &Document, plan: &Plan, o: &RdOptions) -> Vec<u8> {
         let (x, y) = o.to_machine(p);
         (x - origin.0, y - origin.1)
     };
-    let layers: Vec<usize> = {
-        let mut v: Vec<usize> = Vec::new();
+    let layers: Vec<(usize, bool)> = {
+        let mut v: Vec<(usize, bool)> = Vec::new();
         for s in &plan.strokes {
-            if !v.contains(&s.layer) {
-                v.push(s.layer);
+            let k = part_key(doc, s);
+            if !v.contains(&k) {
+                v.push(k);
             }
         }
         v
@@ -288,7 +297,7 @@ pub fn rd_commands(doc: &Document, plan: &Plan, o: &RdOptions) -> Vec<u8> {
     // whole-job bounds
     let mut all: Option<[i64; 4]> = None;
     for li in &layers {
-        if let Some([x0, y0, x1, y1]) = layer_bounds(plan, o, *li) {
+        if let Some([x0, y0, x1, y1]) = layer_bounds(doc, plan, o, *li) {
             let b = [x0 - origin.0, y0 - origin.1, x1 - origin.0, y1 - origin.1];
             all = Some(match all {
                 None => b,
@@ -319,8 +328,9 @@ pub fn rd_commands(doc: &Document, plan: &Plan, o: &RdOptions) -> Vec<u8> {
     j.cmd(&[&[0xE7, 0x04, 0x00, 0x01, 0x00, 0x01], &[0; 10]]); // process repeat 1 × 1
     j.cmd(&[&[0xE7, 0x05, 0x00]]); // array direction
     let part_no = |i: usize| i.min(0x7F) as u8; // 7-bit bytes (0x80+ = a command): past 128 layers they share part 127
-    for (part, li) in layers.iter().enumerate() {
-        let l = &doc.layers[*li];
+    for (part, key) in layers.iter().enumerate() {
+        let (li, scan) = *key;
+        let l = &doc.layers[li];
         let part = part_no(part);
         j.cmd(&[&[0xC9, 0x04, part], &encode35((l.speed * 1000.0) as i64)]); // speed, µm/s
         let [a1, b1, a2, b2] = head_powers(l);
@@ -330,10 +340,9 @@ pub fn rd_commands(doc: &Document, plan: &Plan, o: &RdOptions) -> Vec<u8> {
         j.cmd(&[&[0xC6, 0x42, part], &power14(b2)]); // max power 2
         let color = (l.color[2] as i64) << 16 | (l.color[1] as i64) << 8 | l.color[0] as i64; // BGR
         j.cmd(&[&[0xCA, 0x06, part], &encode35(color)]);
-        // work mode 0 = vector, as RDWorks writes it. LightBurn's Thunder files write 02 here and CA 01 01 below, which some
-        // Ruidas take as horizontal raster: only cuts along X fired (Sabko 1310 report, 2026-12-02, confirmed on the machine)
-        j.cmd(&[&[0xCA, 0x41, part, 0x00]]);
-        if let Some([bx0, by0, bx1, by1]) = layer_bounds(plan, o, *li) {
+        // work mode: 01 scan, 00 vector (`part_key`). LightBurn's Thunder files write 02 here for every layer.
+        j.cmd(&[&[0xCA, 0x41, part, scan as u8]]);
+        if let Some([bx0, by0, bx1, by1]) = layer_bounds(doc, plan, o, *key) {
             let (bx0, by0, bx1, by1) = (bx0 - origin.0, by0 - origin.1, bx1 - origin.0, by1 - origin.1);
             j.part_coord(&[0xE7, 0x52], part, bx0, by0);
             j.part_coord(&[0xE7, 0x53], part, bx1, by1);
@@ -364,11 +373,11 @@ pub fn rd_commands(doc: &Document, plan: &Plan, o: &RdOptions) -> Vec<u8> {
     j.cmd(&[&[0xE7, 0x08, 0x00, 0x01, 0x00, 0x01], &[0; 10]]); // array repeat 1 × 1
                                                                // ---- layers
                                                                // a block per run of strokes on one layer: one per layer, or several when the plan goes group by group
-    for run in plan.strokes.chunk_by(|a, b| a.layer == b.layer) {
-        let li = &run[0].layer;
-        let part = layers.iter().position(|l| l == li).unwrap_or(0);
-        let l = &doc.layers[*li];
-        j.cmd(&[&[0xCA, 0x01, 0x00]]); // work mode 0 (vector; see CA 41 above)
+    for run in plan.strokes.chunk_by(|a, b| part_key(doc, a) == part_key(doc, b)) {
+        let key = part_key(doc, &run[0]);
+        let part = layers.iter().position(|l| *l == key).unwrap_or(0);
+        let l = &doc.layers[key.0];
+        j.cmd(&[&[0xCA, 0x01, key.1 as u8]]); // work mode: 01 scan, 00 vector (see CA 41 above)
         j.cmd(&[&[0xCA, 0x02, part_no(part)]]); // layer number
         j.cmd(&[&[0xCA, 0x01, 0x30]]); // laser 2 offset off
         j.cmd(&[&[0xCA, 0x01, 0x10]]); // laser device 0
@@ -798,6 +807,31 @@ mod tests {
         assert!(parts.len() == 130 && parts.iter().all(|c| c.len() == 3), "a part byte ≥ 0x80 would split the command");
     }
 
+    /// work mode per part: Line = vector (CA 01 00 / CA 41 n 00: in scan mode a Sabko's Ruida fired only along X,
+    /// 2026-12-02); Fill scan lines = scan (01 / 01, as RDWorks: vector mode slowed every short line, ticket #314);
+    /// Fill + Line = a scan part for the hatch and a vector part for the outline
+    #[test]
+    fn fill_scan_lines_go_in_scan_mode_and_outlines_in_vector_mode() {
+        let modes = |mode: crate::Mode| {
+            let mut d = Document { layers: vec![crate::Layer::new("L", [0, 0, 0], mode, 100.0, 15.0)], ..Default::default() };
+            d.layers[0].interval = 1.0;
+            d.add(crate::geom::make_rect(10.0, 10.0, 20.0, 20.0), 0);
+            let p = plan(&d, Machine::default());
+            let u = rd_commands(&d, &p, &RdOptions { bed: [600.0, 400.0], ..Default::default() });
+            let (moves, sum_ok) = rd_decode(&u);
+            assert!(sum_ok && moves.iter().filter(|m| m.cut).count() == p.strokes.iter().map(|s| s.pts.len() - 1).sum::<usize>());
+            let cmds = split_commands(&u);
+            let head: Vec<(u8, u8)> = cmds.iter().filter(|c| c.len() == 4 && c[..2] == [0xCA, 0x41]).map(|c| (c[2], c[3])).collect();
+            // each block: CA 01 <mode> then CA 02 <part>
+            let blocks: Vec<(u8, u8)> = cmds.windows(2).filter(|w| w[0].len() == 3 && w[0][..2] == [0xCA, 0x01] && w[1].len() == 3 && w[1][..2] == [0xCA, 0x02]).map(|w| (w[1][2], w[0][2])).collect();
+            assert!(blocks.iter().all(|b| head.contains(b)), "{blocks:?} vs {head:?}");
+            head
+        };
+        assert_eq!(modes(crate::Mode::Line), vec![(0, 0)]);
+        assert_eq!(modes(crate::Mode::Fill), vec![(0, 1)]);
+        assert_eq!(modes(crate::Mode::FillLine), vec![(0, 1), (1, 0)]);
+    }
+
     #[test]
     fn our_rd_file_reads_back_to_the_plan() {
         let d = sample();
@@ -810,10 +844,6 @@ mod tests {
         assert_eq!(*u.last().unwrap(), 0xD7);
         let (moves, sum_ok) = rd_decode(&u);
         assert!(sum_ok);
-        // vector work mode everywhere: CA 01 01 / CA 41 n 02 made a Sabko's Ruida fire only along X (2026-12-02)
-        let cmds = split_commands(&u);
-        assert!(cmds.iter().any(|c| *c == [0xCA, 0x01, 0x00]) && !cmds.iter().any(|c| *c == [0xCA, 0x01, 0x01]));
-        assert!(cmds.iter().filter(|c| c.len() == 4 && c[..2] == [0xCA, 0x41]).all(|c| c[3] == 0x00));
         let cuts = moves.iter().filter(|m| m.cut).count();
         let expect: usize = p.strokes.iter().map(|s| s.pts.len() - 1).sum();
         assert_eq!(cuts, expect);

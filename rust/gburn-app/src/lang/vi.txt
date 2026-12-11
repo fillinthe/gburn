@@ -1237,3 +1237,13 @@ set by the layer's power (pulses)	đặt theo công suất của lớp (xung)
 Ask Us to Support My Laser…	Nhờ hỗ trợ laser của tôi…
 Show Names Under the Tools	Hiện tên dưới công cụ
 Hide Names Under the Tools	Ẩn tên dưới công cụ
+Keyboard shortcuts	Phím tắt
+Other	Khác
+Simulation Slower	Mô phỏng chậm hơn
+Simulation Faster	Mô phỏng nhanh hơn
+Pause / Resume the Job	Tạm dừng / tiếp tục công việc
+Paste Here	Dán vào đây
+Command Palette	Bảng lệnh
+Solid / Shaded Fills	Tô đặc / tô bóng
+Undo	Hoàn tác
+Redo	Làm lại

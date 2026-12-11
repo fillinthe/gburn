@@ -1237,3 +1237,13 @@ set by the layer's power (pulses)	katmanın gücüne göre (darbeler)
 Ask Us to Support My Laser…	Lazerim için destek iste…
 Show Names Under the Tools	Araçların altında adları göster
 Hide Names Under the Tools	Araçların altındaki adları gizle
+Keyboard shortcuts	Klavye kısayolları
+Other	Diğer
+Simulation Slower	Simülasyonu yavaşlat
+Simulation Faster	Simülasyonu hızlandır
+Pause / Resume the Job	İşi duraklat / sürdür
+Paste Here	Buraya yapıştır
+Command Palette	Komut paleti
+Solid / Shaded Fills	Dolgular düz / gölgeli
+Undo	Geri al
+Redo	Yinele

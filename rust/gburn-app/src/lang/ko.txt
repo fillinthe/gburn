@@ -1237,3 +1237,13 @@ set by the layer's power (pulses)	레이어 출력으로 설정 (펄스)
 Ask Us to Support My Laser…	내 레이저 지원 요청…
 Show Names Under the Tools	도구 아래에 이름 표시
 Hide Names Under the Tools	도구 아래 이름 숨기기
+Keyboard shortcuts	키보드 단축키
+Other	기타
+Simulation Slower	시뮬레이션 느리게
+Simulation Faster	시뮬레이션 빠르게
+Pause / Resume the Job	작업 일시정지 / 재개
+Paste Here	여기에 붙여넣기
+Command Palette	명령 팔레트
+Solid / Shaded Fills	채우기 단색 / 음영
+Undo	실행 취소
+Redo	다시 실행

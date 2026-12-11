@@ -1237,3 +1237,13 @@ set by the layer's power (pulses)	volgens het vermogen van de laag (pulsen)
 Ask Us to Support My Laser…	Ondersteuning voor mijn laser vragen…
 Show Names Under the Tools	Namen onder de gereedschappen tonen
 Hide Names Under the Tools	Namen onder de gereedschappen verbergen
+Keyboard shortcuts	Sneltoetsen
+Other	Overig
+Simulation Slower	Simulatie langzamer
+Simulation Faster	Simulatie sneller
+Pause / Resume the Job	Taak pauzeren / hervatten
+Paste Here	Hier plakken
+Command Palette	Opdrachtenpalet
+Solid / Shaded Fills	Vullingen massief / gearceerd
+Undo	Ongedaan maken
+Redo	Opnieuw

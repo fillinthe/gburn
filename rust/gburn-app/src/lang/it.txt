@@ -1237,3 +1237,13 @@ set by the layer's power (pulses)	in base alla potenza del livello (impulsi)
 Ask Us to Support My Laser…	Chiedi il supporto per il mio laser…
 Show Names Under the Tools	Mostra i nomi sotto gli strumenti
 Hide Names Under the Tools	Nascondi i nomi sotto gli strumenti
+Keyboard shortcuts	Scorciatoie da tastiera
+Other	Altro
+Simulation Slower	Simulazione più lenta
+Simulation Faster	Simulazione più veloce
+Pause / Resume the Job	Pausa / riprendi il lavoro
+Paste Here	Incolla qui
+Command Palette	Tavolozza comandi
+Solid / Shaded Fills	Riempimenti pieni / ombreggiati
+Undo	Annulla
+Redo	Ripeti

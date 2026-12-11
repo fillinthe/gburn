@@ -3,7 +3,8 @@
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Node {
-    Item { label: String, key: String, on: bool, id: String },
+    /// key = what the person has now (Settings › Keyboard shortcuts), default = the built-in one
+    Item { label: String, key: String, default: String, on: bool, id: String },
     Sep,
     Sub { label: String, on: bool, items: Vec<Node> },
 }
@@ -28,7 +29,7 @@ impl Builder {
     pub fn item(&mut self, label: &str, key: &str, on: bool, id: &str) {
         let on = on && self.off == 0;
         if let Some(v) = self.stack.last_mut() {
-            v.push(Node::Item { label: label.into(), key: key.into(), on, id: id.into() });
+            v.push(Node::Item { label: label.into(), key: gcarve_ui::keymap::shown(id, key), default: key.into(), on, id: id.into() });
         }
     }
     pub fn sep(&mut self) {

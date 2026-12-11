@@ -1237,3 +1237,13 @@ set by the layer's power (pulses)	按图层功率设置（脉冲）
 Ask Us to Support My Laser…	请求支持我的激光器…
 Show Names Under the Tools	在工具下方显示名称
 Hide Names Under the Tools	隐藏工具下方的名称
+Keyboard shortcuts	键盘快捷键
+Other	其他
+Simulation Slower	模拟减速
+Simulation Faster	模拟加速
+Pause / Resume the Job	暂停 / 继续任务
+Paste Here	粘贴到此处
+Command Palette	命令面板
+Solid / Shaded Fills	填充：实心 / 阴影
+Undo	撤销
+Redo	重做

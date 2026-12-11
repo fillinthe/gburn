@@ -207,6 +207,14 @@ pub struct Serial {
 /// a job lost part way: Preview's slider sits where the lines stopped, so Start here picks it up after a reconnect
 const RESUME_HINT: &str = ". The job stopped part way: reconnect, then Preview › ··· › Start here (the slider is where the lines stopped: move it back a little, the controller had some queued)";
 
+/// A link that is already open can't lose its rights: "Access denied" there (in the PC's own language, e.g. "Accesso
+/// negato") is how Windows reports a USB port that went away, and it reads like a rights problem. Say what happened and
+/// keep the system's words for the problem report.
+#[cfg(not(target_arch = "wasm32"))]
+fn dropped(e: impl std::fmt::Display) -> String {
+    format!("the connection dropped (the system said \"{}\")", e.to_string().trim_end_matches('.'))
+}
+
 /// Write as much of `out` as `w` takes now and keep the rest. A port or socket that is only busy (a write timeout, would
 /// block, 0 bytes taken: Windows' "failed to write whole buffer") is not lost; any other error is, once.
 #[cfg(not(target_arch = "wasm32"))]
@@ -218,7 +226,7 @@ fn pump(w: &mut dyn std::io::Write, out: &mut Vec<u8>, err: &mut Option<String>)
             Ok(k) => drop(out.drain(..k)),
             Err(e) if matches!(e.kind(), TimedOut | WouldBlock | Interrupted) => break,
             Err(e) => {
-                err.get_or_insert(e.to_string());
+                err.get_or_insert(if e.kind() == std::io::ErrorKind::PermissionDenied { dropped(e) } else { e.to_string() });
                 out.clear();
                 break;
             }
@@ -245,7 +253,8 @@ impl Link for Serial {
         let n = match self.port.bytes_to_read() {
             Ok(n) => n as usize,
             Err(e) => {
-                self.err.get_or_insert(e.to_string());
+                // NoDevice = the port is gone (Windows: "Access denied" / "file not found" on an open port)
+                self.err.get_or_insert(if e.kind() == serialport::ErrorKind::NoDevice { dropped(e) } else { e.to_string() });
                 0
             }
         };
@@ -1625,7 +1634,8 @@ impl Laser {
             } else {
                 ""
             };
-            self.alert = Some(format!("Lost the laser: {e}{resume}{win}"));
+            // one full stop between the parts, whatever the system's text ends with (it read "Accesso negato.. The job…")
+            self.alert = Some(format!("Lost the laser: {}{resume}.{win}", e.trim_end_matches('.')));
             self.disconnect();
             return;
         }
@@ -1939,7 +1949,8 @@ mod tests {
         l.serial = Some(("/dev/no-such-port".into(), 115200));
         l.link_age = 7.0;
         l.tick(2.0, 0.1);
-        assert!(!l.opening() && l.alert.as_deref().unwrap_or("").starts_with("Lost the laser: Access denied"));
+        let lost = l.alert.clone().unwrap_or_default();
+        assert!(!l.opening() && lost.starts_with("Lost the laser: Access denied.") && !lost.contains(".."), "{lost}");
     }
 
     #[test]
@@ -1954,7 +1965,9 @@ mod tests {
         }
         let (mut w, mut out, mut err) = (Busy { got: vec![], room: 0, kind: Some(std::io::ErrorKind::PermissionDenied) }, b"x".to_vec(), None);
         pump(&mut w, &mut out, &mut err);
-        assert!(err.is_some() && out.is_empty());
+        // "Access denied" on an open port is the port going away, and is said so (the system's words kept)
+        assert!(err.as_deref().unwrap_or("").starts_with("the connection dropped (the system said \"") && out.is_empty(), "{err:?}");
+        assert_eq!(dropped("Accesso negato."), "the connection dropped (the system said \"Accesso negato\")");
     }
 
     use super::*;
