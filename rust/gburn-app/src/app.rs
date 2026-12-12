@@ -6732,7 +6732,8 @@ impl App {
             self.status = "That file is over 100 MB: not opened".into();
             return;
         }
-        let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+        // a name without a dot (no extension) is told by its first bytes, not taken whole as the extension
+        let ext = name.rsplit_once('.').map_or_else(|| sniff_ext(bytes).to_string(), |(_, e)| e.to_ascii_lowercase());
         if matches!(ext.as_str(), "csv" | "tsv") {
             self.load_merge(&String::from_utf8_lossy(bytes));
             return;
@@ -19444,6 +19445,25 @@ fn menu_nodes(ui: &mut egui::Ui, nodes: &[Node], cmd: &mut Option<String>) {
     }
 }
 
+/// The type of a file whose name has no extension, from its first bytes ("" = not known).
+fn sniff_ext(bytes: &[u8]) -> &'static str {
+    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(512)]).trim_start_matches('\u{feff}').trim_start().to_ascii_lowercase();
+    match bytes {
+        [0x89, b'P', b'N', b'G', ..] => "png",
+        [0xff, 0xd8, 0xff, ..] => "jpg",
+        [b'B', b'M', ..] => "bmp",
+        [b'G', b'I', b'F', b'8', ..] => "gif",
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => "webp",
+        [b'%', b'P', b'D', b'F', ..] => "pdf",
+        [b'%', b'!', ..] => "eps",
+        _ if head.contains("<lightburnproject") => "lbrn2",
+        _ if head.contains("<svg") || head.starts_with("<?xml") => "svg",
+        _ if head.starts_with('{') && head.contains("gburn") => "gburn",
+        _ if head.starts_with("0\n") || head.starts_with("0\r\n") || head.starts_with("999") => "dxf",
+        _ => "",
+    }
+}
+
 fn vector_exts() -> Vec<&'static str> {
     ["svg", "dxf", "lbrn2", "lbrn", "pdf", "ai", "eps", "plt", "hpgl"].into_iter().chain(gburn_core::GERBER_EXTS).chain(gburn_core::DRILL_EXTS).chain(gburn_core::GCODE_EXTS).collect()
 }
@@ -19451,6 +19471,18 @@ fn vector_exts() -> Vec<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_without_an_extension_is_told_by_its_bytes() {
+        assert_eq!(sniff_ext(b"\x89PNG\r\n\x1a\n...."), "png");
+        assert_eq!(sniff_ext(b"\xff\xd8\xff\xe0"), "jpg");
+        assert_eq!(sniff_ext(b"%PDF-1.7"), "pdf");
+        assert_eq!(sniff_ext(b"\xef\xbb\xbf<?xml version=\"1.0\"?><svg>"), "svg");
+        assert_eq!(sniff_ext(b"<?xml version=\"1.0\"?>\n<LightBurnProject>"), "lbrn2");
+        assert_eq!(sniff_ext(b"  0\nSECTION\n"), "dxf");
+        assert_eq!(sniff_ext(br#"{"version":1,"app":"GBurn","doc":{}}"#), "gburn");
+        assert_eq!(sniff_ext(b"hello"), "");
+    }
 
     #[test]
     fn the_script_draws_moves_plans_runs_and_saves() {

@@ -1673,6 +1673,7 @@ impl Document {
             e if GERBER_EXTS.contains(&e) => gcarve_core::gerber::import_gerber(&text),
             e if DRILL_EXTS.contains(&e) => gcarve_core::gerber::import_excellon(&text),
             e if GCODE_EXTS.contains(&e) => import_gcode(&text),
+            "" => return Err("the file name has no extension (.svg, .dxf, .png…) and GBurn can't tell its type".into()),
             e => return Err(format!("can't open .{e} files")),
         };
         if r.contours.is_empty() && r.images.is_empty() {

@@ -2,6 +2,10 @@
 
 Every GBurn release, newest first. Downloads are on the [releases page](https://github.com/gworkshopapps/gburn/releases).
 
+## 0.4.29
+
+- **Files without an extension open.** A file whose name has no ending (.svg, .png…) is now told by its contents (PNG, JPEG, BMP, GIF, WebP, PDF, EPS, SVG, LightBurn, DXF, .gburn); if the type still can't be told, the message says so plainly.
+
 ## 0.4.28
 
 - **Baud rates 38400 and 19200.** Machine Settings › Controller › Baud rate now lists them, for GRBL boards that use them (NEJE Master 2 and other older diode lasers).
