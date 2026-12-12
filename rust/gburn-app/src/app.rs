@@ -19150,7 +19150,7 @@ impl eframe::App for App {
                             g.probe_pin(None);
                         }
                         self.light_probe = None;
-                        self.status = "No pin lit the red pointer (1–15). Does the machine have one?".into();
+                        self.status = "No board output (1–15) lit a red pointer. Some galvos (Thunder Aurora among them) have a fixed red dot that isn't wired to the board: there Frame only moves the mirrors (the clicks you hear) and no outline lights up".into();
                     } else {
                         if let Some(g) = self.laser.galvo.as_mut() {
                             g.probe_pin(Some(next));

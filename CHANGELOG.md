@@ -2,6 +2,10 @@
 
 Every GBurn release, newest first. Downloads are on the [releases page](https://github.com/gworkshopapps/gburn/releases).
 
+## 0.4.30
+
+- **Galvo red pointer, explained.** When Laser › Find the Red Pointer Pin finds no output, GBurn now says that some galvos (the Thunder Aurora among them) have a fixed red dot that isn't wired to the control board, so Frame only moves the mirrors.
+
 ## 0.4.29
 
 - **Files without an extension open.** A file whose name has no ending (.svg, .png…) is now told by its contents (PNG, JPEG, BMP, GIF, WebP, PDF, EPS, SVG, LightBurn, DXF, .gburn); if the type still can't be told, the message says so plainly.
