@@ -2305,6 +2305,22 @@
  },
  {
   "brand": "Ortur",
+  "model": "Laser Master 2",
+  "kind": "grbl",
+  "source": "diode",
+  "watts": 5,
+  "bed": [
+   400,
+   430
+  ],
+  "home": "",
+  "connect": "usb",
+  "lens_mm": 0,
+  "notes": "original LM2 (15W/20W/32W input, about 4.5-5.5W optical); GRBL over USB; asked for by a user",
+  "url": "https://ortur.net/"
+ },
+ {
+  "brand": "Ortur",
   "model": "Laser Master 2 Pro S2",
   "kind": "grbl",
   "source": "diode",

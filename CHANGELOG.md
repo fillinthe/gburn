@@ -2,6 +2,11 @@
 
 Every GBurn release, newest first. Downloads are on the [releases page](https://github.com/gworkshopapps/gburn/releases).
 
+## 0.4.31
+
+- **Ortur Laser Master 2** is in Choose your machine (400 × 430 mm, GRBL over USB).
+- Opening a picture whose file isn't really a PNG, JPEG, BMP, GIF or WebP inside (an iPhone HEIC photo renamed .jpg, for example) now says so and suggests saving it as PNG or JPEG.
+
 ## 0.4.30
 
 - **Galvo red pointer, explained.** When Laser › Find the Red Pointer Pin finds no output, GBurn now says that some galvos (the Thunder Aurora among them) have a fixed red dot that isn't wired to the control board, so Frame only moves the mirrors.

@@ -125,7 +125,11 @@ fn one() -> f64 {
 impl Raster {
     /// From PNG / JPEG / BMP / GIF / WebP bytes, scaled down to `max_px` on the long side (transparent = white).
     pub fn decode(bytes: &[u8], max_px: u32) -> Result<Raster, String> {
-        let img = image::load_from_memory(bytes).map_err(|e| e.to_string())?;
+        let img = image::load_from_memory(bytes).map_err(|e| match e {
+            // the name says picture but the bytes aren't one we read (often an iPhone HEIC renamed .jpg)
+            image::ImageError::Unsupported(_) => "it isn't a PNG, JPEG, BMP, GIF or WebP inside (HEIC, AVIF or TIFF photos: save it as PNG or JPEG first)".to_string(),
+            e => e.to_string(),
+        })?;
         let img = if img.width().max(img.height()) > max_px { img.resize(max_px, max_px, image::imageops::FilterType::Triangle) } else { img };
         let rgba = img.to_rgba8();
         let (w, h) = (rgba.width(), rgba.height());
@@ -1268,7 +1272,7 @@ mod tests {
         let r = Raster::decode(&png, 1000).unwrap();
         assert_eq!((r.w, r.h), (2, 1));
         assert_eq!(r.pixels().unwrap(), vec![0, 255]);
-        assert!(Raster::decode(b"not a picture", 100).is_err());
+        assert!(Raster::decode(b"not a picture", 100).unwrap_err().contains("save it as PNG or JPEG"));
     }
 
     #[test]
